@@ -59,6 +59,24 @@ describe('computeTargetDimensions', () => {
 });
 
 describe('computeTargetVideoBitrateBps & buildPipelinePlan', () => {
+  it('targets crisp 8.5 Mbps H.264 1080p60 with Silent-Tail for TikTok Super HD and skips clean <=8.5 Mbps MP4s', () => {
+    const settings = createSettingsForPreset('tiktok-super-hd');
+    const highBitratePlan = buildPipelinePlan(BASE_META, settings, GPU_CAPS);
+    expect(highBitratePlan.willReencode).toBe(true);
+    expect(highBitratePlan.resolvedCodec).toBe('avc');
+    expect(highBitratePlan.targetVideoBitrateBps).toBe(8_500_000);
+
+    const clean1080p60: VideoMetadata = {
+      ...BASE_META,
+      size: 18_000_000,
+      videoBitrate: 7_500_000,
+      containerBitrate: 7_800_000,
+    };
+    const passthroughPlan = buildPipelinePlan(clean1080p60, settings, GPU_CAPS);
+    expect(passthroughPlan.willReencode).toBe(false);
+    expect(passthroughPlan.skipReason).toBeTruthy();
+  });
+
   it('uses 82% source bitrate capped at 3.8 Mbps for TikTok Smart Optimize', () => {
     const settings = createSettingsForPreset('tiktok-smart');
     const target = computeTargetVideoBitrateBps(BASE_META, settings, 1080, 1920);

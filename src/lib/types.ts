@@ -1,4 +1,5 @@
 export type OptimizationPresetId =
+  | 'tiktok-super-hd'
   | 'tiktok-smart'
   | 'tiktok-antilag'
   | 'tiktok-4k'

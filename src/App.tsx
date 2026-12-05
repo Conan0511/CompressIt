@@ -32,7 +32,7 @@ export default function App() {
   });
 
   const [settings, setSettings] = useState<CompressSettings>(() =>
-    createSettingsForPreset('tiktok-smart'),
+    createSettingsForPreset('tiktok-super-hd'),
   );
 
   const [progress, setProgress] = useState<ProgressUpdate>({

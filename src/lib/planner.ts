@@ -20,12 +20,35 @@ export interface PresetDefinition {
 
 export const PRESET_DEFINITIONS: PresetDefinition[] = [
   {
+    id: 'tiktok-super-hd',
+    name: 'TikTok Super HD (1080p60)',
+    badge: 'RECOMMENDED · SHARPEST',
+    tagline: '1080p · 60 FPS Preserved · Lossless ≤ 8.5 Mbps (Auto 4K→1080p) · Silent-Tail',
+    description:
+      'Built for crisp, high-motion 1080p60 TikTok uploads. Keeps already-clean 1080p60 MP4s (≤ 8.5 Mbps) completely untouched with zero generational loss, cleanly downscales 4K/oversized exports to 1080p60 at 8.5 Mbps with 256k AAC, and applies the lossless Silent-Tail patch.',
+    defaults: {
+      reencode: true,
+      skipIfAlreadyOptimal: true,
+      keepSmallerOriginal: true,
+      resolutionCap: '1080',
+      fpsCap: 'source',
+      codec: 'avc',
+      manualBitrateMbps: 8.5,
+      targetSizeMb: 28,
+      bitrateMode: 'manual',
+      audioBitrateKbps: 256,
+      forceHdrTonemap: false,
+      preferFfmpeg: false,
+      patchMode: 'silent-tail',
+    },
+  },
+  {
     id: 'tiktok-smart',
     name: 'TikTok Smart Optimize',
-    badge: 'RECOMMENDED',
+    badge: 'SMALLER SIZE',
     tagline: 'Hardware WebCodecs · ≤ 3.8 Mbps at 1080p · Lossless Silent-Tail Patch',
     description:
-      'Matches & improves on CompressBase: auto-caps >1080p, targets 82% of source bitrate with pixel-area caps via GPU WebCodecs (FFmpeg.wasm fallback), skips redundant encodes, keeps original if smaller, and applies lossless container patching.',
+      'Matches CompressBase "Optimize for TikTok": auto-caps >1080p, targets 82% of source bitrate with pixel-area caps (≤ 3.8 Mbps at 1080p) via GPU WebCodecs (FFmpeg.wasm fallback), skips redundant encodes, and applies lossless container patching.',
     defaults: {
       reencode: true,
       skipIfAlreadyOptimal: true,
