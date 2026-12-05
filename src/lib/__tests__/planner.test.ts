@@ -59,6 +59,43 @@ describe('computeTargetDimensions', () => {
 });
 
 describe('computeTargetVideoBitrateBps & buildPipelinePlan', () => {
+  it('TikTok Ultra Max preserves high-bitrate 1080p60 SDR MP4 losslessly, auto-boosts 30fps, and tonemaps HDR at CRF 16', () => {
+    const ultra = createSettingsForPreset('tiktok-ultra-max');
+
+    // 1. High-bitrate (22 Mbps) 1080p60 SDR MP4 -> 100% lossless copy, no lag cap
+    const highBitrate60: VideoMetadata = {
+      ...BASE_META,
+      size: 55_000_000,
+      videoBitrate: 22_000_000,
+      containerBitrate: 22_500_000,
+    };
+    const losslessPlan = buildPipelinePlan(highBitrate60, ultra, GPU_CAPS);
+    expect(losslessPlan.willReencode).toBe(false);
+    expect(losslessPlan.willBoostFps).toBe(false);
+    expect(losslessPlan.warnings).toHaveLength(0);
+
+    // 2. 30fps video -> automatically upgrades to 60fps Optical Flow at CRF 16
+    const clip30: VideoMetadata = { ...BASE_META, fps: 30 };
+    const boostPlan = buildPipelinePlan(clip30, ultra, GPU_CAPS);
+    expect(boostPlan.willReencode).toBe(true);
+    expect(boostPlan.willBoostFps).toBe(true);
+    expect(boostPlan.primaryEngine).toBe('ffmpeg');
+    expect(boostPlan.targetVideoBitrateBps).toBeGreaterThanOrEqual(16_000_000);
+
+    // 3. HDR 60fps video -> automatically enables Hable HDR tonemapping at CRF 16
+    const hdrClip: VideoMetadata = {
+      ...BASE_META,
+      isHdr: true,
+      colorTransfer: 'pq',
+      colorPrimaries: 'bt2020',
+    };
+    const hdrPlan = buildPipelinePlan(hdrClip, ultra, GPU_CAPS);
+    expect(hdrPlan.willReencode).toBe(true);
+    expect(hdrPlan.willTonemapHdr).toBe(true);
+    expect(hdrPlan.primaryEngine).toBe('ffmpeg');
+    expect(hdrPlan.warnings).toHaveLength(0);
+  });
+
   it('targets crisp 8.5 Mbps H.264 1080p60 with Silent-Tail for TikTok Super HD and skips clean <=8.5 Mbps MP4s', () => {
     const settings = createSettingsForPreset('tiktok-super-hd');
     const highBitratePlan = buildPipelinePlan(BASE_META, settings, GPU_CAPS);

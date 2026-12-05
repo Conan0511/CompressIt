@@ -1,4 +1,5 @@
 export type OptimizationPresetId =
+  | 'tiktok-ultra-max'
   | 'tiktok-super-hd'
   | 'tiktok-smart'
   | 'tiktok-antilag'
@@ -63,7 +64,7 @@ export interface CompressSettings {
   manualBitrateMbps: number;
   /** Target total file size in MB when bitrateMode is 'target-size' */
   targetSizeMb: number;
-  bitrateMode: 'smart' | 'vbv-7m' | 'manual' | 'target-size';
+  bitrateMode: 'ultra-crf' | 'smart' | 'vbv-7m' | 'manual' | 'target-size';
   audioBitrateKbps: AudioBitrateChoice;
   forceHdrTonemap: boolean;
   preferFfmpeg: boolean;

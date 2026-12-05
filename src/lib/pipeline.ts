@@ -122,11 +122,13 @@ export async function runCompressionPipeline(params: {
           fpsBoost: plan.willBoostFps ? settings.fpsBoost : 'off',
           sourceFps: meta.fps,
           mode:
-            settings.bitrateMode === 'smart'
-              ? 'compat-crf'
-              : settings.bitrateMode === 'vbv-7m'
-                ? 'vbv-7m'
-                : 'target-bitrate',
+            settings.bitrateMode === 'ultra-crf'
+              ? 'ultra-crf'
+              : settings.bitrateMode === 'smart'
+                ? 'compat-crf'
+                : settings.bitrateMode === 'vbv-7m'
+                  ? 'vbv-7m'
+                  : 'target-bitrate',
           targetVideoBitrateBps: plan.targetVideoBitrateBps,
           audioBitrateKbps: settings.audioBitrateKbps,
           hasAudio: meta.hasAudio,
@@ -169,11 +171,13 @@ export async function runCompressionPipeline(params: {
         fpsBoost: plan.willBoostFps ? settings.fpsBoost : 'off',
         sourceFps: meta.fps,
         mode:
-          settings.bitrateMode === 'vbv-7m'
-            ? 'vbv-7m'
-            : settings.bitrateMode === 'smart'
-              ? 'compat-crf'
-              : 'target-bitrate',
+          settings.bitrateMode === 'ultra-crf'
+            ? 'ultra-crf'
+            : settings.bitrateMode === 'vbv-7m'
+              ? 'vbv-7m'
+              : settings.bitrateMode === 'smart'
+                ? 'compat-crf'
+                : 'target-bitrate',
         targetVideoBitrateBps: plan.targetVideoBitrateBps,
         audioBitrateKbps: settings.audioBitrateKbps,
         hasAudio: meta.hasAudio,

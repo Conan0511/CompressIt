@@ -21,6 +21,30 @@ export interface PresetDefinition {
 
 export const PRESET_DEFINITIONS: PresetDefinition[] = [
   {
+    id: 'tiktok-ultra-max',
+    name: 'TikTok Ultra Max (Best of the Best)',
+    badge: '1-CLICK · NO COMPROMISE',
+    tagline: 'Zero Lag Cap · Lossless 60+ FPS Copy · Auto Optical-Flow 60 FPS · CRF 16 / 16 Mbps',
+    description:
+      'Maximum possible visual clarity and 60 FPS smoothness for TikTok without worrying about file size or lag caps. Clean 1080p 60+ FPS SDR MP4s are patched 100% losslessly; 24/30fps clips auto-boost to 60 FPS; 4K/HDR clips get ultra-high-bitrate CRF 16 / 16 Mbps processing + Silent-Tail.',
+    defaults: {
+      reencode: true,
+      skipIfAlreadyOptimal: true,
+      keepSmallerOriginal: false,
+      resolutionCap: '1080',
+      fpsCap: 'source',
+      fpsBoost: 'optical-flow-60',
+      codec: 'avc',
+      manualBitrateMbps: 16,
+      targetSizeMb: 60,
+      bitrateMode: 'ultra-crf',
+      audioBitrateKbps: 256,
+      forceHdrTonemap: false,
+      preferFfmpeg: false,
+      patchMode: 'silent-tail',
+    },
+  },
+  {
     id: 'tiktok-super-hd',
     name: 'TikTok Super HD (1080p60)',
     badge: 'RECOMMENDED · SHARPEST',
@@ -317,6 +341,12 @@ export function computeTargetVideoBitrateBps(
 ): number {
   const MIN_BITRATE = 250_000;
 
+  if (settings.bitrateMode === 'ultra-crf') {
+    // No lag cap: target 16 Mbps for 1080p (or preserve high source bitrate up to 24 Mbps)
+    const srcBitrate = resolveSourceBitrateBps(meta);
+    return Math.max(16_000_000, Math.min(24_000_000, srcBitrate || 16_000_000));
+  }
+
   if (settings.bitrateMode === 'vbv-7m') {
     return 7_000_000;
   }
@@ -361,12 +391,15 @@ export function buildPipelinePlan(
 
   const isMp4 = isMp4File(meta.name, meta.mimeType);
   const srcBitrate = resolveSourceBitrateBps(meta);
+  const isUltraMax = settings.preset === 'tiktok-ultra-max';
   const willTonemapHdr =
-    effectiveReencode && (settings.forceHdrTonemap || (meta.isHdr && settings.preset === 'tiktok-antilag'));
+    effectiveReencode &&
+    (settings.forceHdrTonemap ||
+      (meta.isHdr && (settings.preset === 'tiktok-antilag' || isUltraMax)));
 
   const warnings: string[] = [];
 
-  if (settings.fpsBoost !== 'off' && alreadyHighFps) {
+  if (settings.fpsBoost !== 'off' && alreadyHighFps && !isUltraMax) {
     warnings.push(
       `Source is already ${meta.fps} fps — 60 FPS upsampling will be skipped automatically.`,
     );
@@ -403,6 +436,17 @@ export function buildPipelinePlan(
   if (!effectiveReencode) {
     willReencode = false;
     skipReason = 'Re-encode disabled — preserving original video packets losslessly.';
+  } else if (
+    isUltraMax &&
+    isMp4 &&
+    !dims.downscaled &&
+    !willTonemapHdr &&
+    !willBoostFps &&
+    /avc|h264|hev|hvc|h265/i.test(meta.videoCodec ?? '')
+  ) {
+    // Ultra Max: if it's already 1080p 60+ FPS SDR H.264/HEVC MP4, NEVER degrade it — lossless copy at any bitrate!
+    willReencode = false;
+    skipReason = `Already crisp ${meta.width}×${meta.height}${meta.fps ? ` @ ${meta.fps} fps` : ''} SDR MP4 (${formatMbps(srcBitrate)}) — copying video 100% losslessly with zero re-encoding or bitrate cap.`;
   } else if (
     settings.skipIfAlreadyOptimal &&
     isMp4 &&
@@ -507,16 +551,23 @@ export function buildPipelinePlan(
       });
     } else {
       const modeDesc =
-        settings.bitrateMode === 'vbv-7m'
-          ? '7 Mbps VBV ceiling (-maxrate 7M -bufsize 7M)'
-          : `libx264 ~${formatMbps(targetVideoBitrateBps ?? 0)}`;
+        settings.bitrateMode === 'ultra-crf'
+          ? 'Near-lossless CRF 16 (unconstrained peak bitrate, no lag cap)'
+          : settings.bitrateMode === 'vbv-7m'
+            ? '7 Mbps VBV ceiling (-maxrate 7M -bufsize 7M)'
+            : `libx264 ~${formatMbps(targetVideoBitrateBps ?? 0)}`;
       steps.push({
         id: 'encode',
-        label: willTonemapHdr
-          ? 'FFmpeg.wasm Anti-Lag SDR + Hable HDR Tonemap'
-          : willBoostFps
-            ? 'FFmpeg.wasm 60 FPS H.264 Encode'
-            : 'FFmpeg.wasm H.264 Compatibility Encode',
+        label:
+          settings.bitrateMode === 'ultra-crf'
+            ? willTonemapHdr
+              ? 'FFmpeg.wasm Ultra Max CRF 16 + Hable HDR Tonemap'
+              : 'FFmpeg.wasm Ultra Max CRF 16 H.264'
+            : willTonemapHdr
+              ? 'FFmpeg.wasm Anti-Lag SDR + Hable HDR Tonemap'
+              : willBoostFps
+                ? 'FFmpeg.wasm 60 FPS H.264 Encode'
+                : 'FFmpeg.wasm H.264 Compatibility Encode',
         detail: `${modeDesc}, 8-bit yuv420p, AAC ${settings.audioBitrateKbps} kbps.`,
         engine: 'ffmpeg',
       });

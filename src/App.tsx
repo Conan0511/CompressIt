@@ -32,7 +32,7 @@ export default function App() {
   });
 
   const [settings, setSettings] = useState<CompressSettings>(() =>
-    createSettingsForPreset('tiktok-super-hd'),
+    createSettingsForPreset('tiktok-ultra-max'),
   );
 
   const [progress, setProgress] = useState<ProgressUpdate>({
@@ -76,9 +76,12 @@ export default function App() {
       setMeta(probed);
       setResult(null);
 
-      // Auto-select Anti-Lag SDR if HDR clip is dropped, otherwise keep Smart Optimize
-      if (probed.isHdr) {
-        setSettings(createSettingsForPreset('tiktok-antilag'));
+      // In Ultra Max, HDR tonemapping is handled automatically at CRF 16 without lag cap.
+      // For non-Ultra presets, auto-switch HDR clips to Anti-Lag SDR.
+      if (probed.isHdr && settings.preset !== 'tiktok-ultra-max') {
+        const hdrPreset = createSettingsForPreset('tiktok-antilag');
+        if (!probed.hasAudio) hdrPreset.patchMode = 'oqm-reference';
+        setSettings(hdrPreset);
       } else if (!probed.hasAudio && settings.patchMode === 'silent-tail') {
         setSettings((prev) => ({ ...prev, patchMode: 'oqm-reference' }));
       }

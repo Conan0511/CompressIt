@@ -56,7 +56,7 @@ export interface FfmpegEncodeParams {
   fpsCap: 'source' | '60' | '30';
   fpsBoost: FpsBoostMode;
   sourceFps: number | null;
-  mode: 'compat-crf' | 'vbv-7m' | 'target-bitrate';
+  mode: 'ultra-crf' | 'compat-crf' | 'vbv-7m' | 'target-bitrate';
   targetVideoBitrateBps: number;
   audioBitrateKbps: number;
   hasAudio: boolean;
@@ -160,7 +160,10 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
 
     args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-profile:v', 'high');
 
-    if (params.mode === 'vbv-7m') {
+    if (params.mode === 'ultra-crf') {
+      // Best of the Best: near-lossless CRF 16 with no bitrate/lag ceiling
+      args.push('-preset', 'fast', '-crf', '16');
+    } else if (params.mode === 'vbv-7m') {
       args.push(
         '-preset',
         'veryfast',

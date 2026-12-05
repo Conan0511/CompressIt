@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Cpu,
+  Crown,
   FileVideo,
   Gauge,
   Layers,
@@ -70,6 +71,9 @@ export function ConfigWorkspace({
   onChangeVideo,
   onStart,
 }: ConfigWorkspaceProps) {
+  const [studioMode, setStudioMode] = useState<'ultra' | 'custom'>(
+    settings.preset === 'tiktok-ultra-max' ? 'ultra' : 'custom',
+  );
   const [showAdvanced, setShowAdvanced] = useState(settings.preset === 'custom');
   const [showPreview, setShowPreview] = useState(false);
 
@@ -89,6 +93,13 @@ export function ConfigWorkspace({
       ...settings,
       [key]: value,
     });
+  };
+
+  const switchToUltra = () => {
+    setStudioMode('ultra');
+    const ultra = createSettingsForPreset('tiktok-ultra-max');
+    if (!meta.hasAudio) ultra.patchMode = 'oqm-reference';
+    onChangeSettings(ultra);
   };
 
   const estDeltaPct =
@@ -181,8 +192,207 @@ export function ConfigWorkspace({
         </div>
       )}
 
-      {/* Two-Column Studio Grid */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      {/* Mode Switcher: Clean One-Click Ultra Max vs Full Custom Studio */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-xl border border-zinc-800 bg-zinc-900/80 p-1">
+          <button
+            type="button"
+            onClick={switchToUltra}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              studioMode === 'ultra'
+                ? 'bg-gradient-to-r from-cyan-400/20 to-fuchsia-500/20 text-white ring-1 ring-cyan-400/50'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Crown className="h-3.5 w-3.5 text-cyan-300" />
+            One-Click Ultra Max
+          </button>
+          <button
+            type="button"
+            onClick={() => setStudioMode('custom')}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              studioMode === 'custom'
+                ? 'bg-zinc-800 text-white ring-1 ring-zinc-600'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-300" />
+            Custom Studio (All Controls)
+          </button>
+        </div>
+
+        <span className="text-xs text-zinc-500">
+          {studioMode === 'ultra'
+            ? 'Zero guesswork — automatically configured for maximum TikTok clarity & 60 FPS.'
+            : 'Full manual control over presets, 60 FPS engine, bitrate, and container patches.'}
+        </span>
+      </div>
+
+      {studioMode === 'ultra' ? (
+        /* Clean, Uncluttered One-Click Ultra Max View */
+        <div className="mx-auto max-w-3xl space-y-5 rounded-2xl border border-cyan-500/30 bg-gradient-to-b from-zinc-900/95 to-zinc-950 p-6 shadow-2xl shadow-cyan-500/5 sm:p-7">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-400/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-cyan-200">
+                <Crown className="h-3.5 w-3.5" />
+                BEST OF THE BEST · NO LAG CAP
+              </div>
+              <h3 className="mt-3 text-2xl font-bold tracking-tight text-white">
+                TikTok Ultra Max Ready
+              </h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
+                {!plan.willReencode
+                  ? `Your video is already crisp ${meta.width}×${meta.height}${meta.fps ? ` @ ${meta.fps} fps` : ''} SDR — Ultra Max will keep every video pixel 100% untouched (no bitrate limit) and apply lossless ${PATCH_MODE_INFO[settings.patchMode].label}.`
+                  : plan.willBoostFps
+                    ? `Ultra Max will upgrade your ${meta.fps ?? 'source'} fps clip to smooth 60.00 fps at near-lossless CRF 16 (no lag cap), 256 kbps AAC stereo, and apply ${PATCH_MODE_INFO[settings.patchMode].label}.`
+                    : `Ultra Max will output crisp ${plan.targetWidth}×${plan.targetHeight}${meta.fps ? ` @ ${meta.fps} fps` : ''} at unconstrained ultra bitrate (CRF 16 / 16+ Mbps), 256 kbps AAC stereo, and apply ${PATCH_MODE_INFO[settings.patchMode].label}.`}
+              </p>
+            </div>
+          </div>
+
+          {/* 4 Clear Output Spec Tiles */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-3.5">
+              <div className="text-[11px] text-zinc-400">Resolution</div>
+              <div className="mt-1 text-sm font-bold text-white">
+                {plan.targetWidth} × {plan.targetHeight}
+              </div>
+              <div className="mt-0.5 text-[11px] text-zinc-500">
+                {plan.willDownscale ? '4K → 1080p Lanczos' : 'Native kept'}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-3.5">
+              <div className="text-[11px] text-zinc-400">Frame Rate</div>
+              <div className="mt-1 text-sm font-bold text-cyan-300">
+                {plan.willBoostFps
+                  ? `${meta.fps ?? 'Src'} → 60 fps`
+                  : meta.fps
+                    ? `${meta.fps} fps`
+                    : '60 fps'}
+              </div>
+              <div className="mt-0.5 text-[11px] text-zinc-500">
+                {plan.willBoostFps
+                  ? settings.fpsBoost === 'optical-flow-60'
+                    ? 'Optical Flow'
+                    : 'Frame Blend'
+                  : 'Preserved'}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-3.5">
+              <div className="text-[11px] text-zinc-400">Quality Ceiling</div>
+              <div className="mt-1 text-sm font-bold text-white">
+                {!plan.willReencode
+                  ? '100% Lossless'
+                  : plan.primaryEngine === 'ffmpeg'
+                    ? 'CRF 16 (No Cap)'
+                    : formatMbps(plan.targetVideoBitrateBps ?? 16_000_000)}
+              </div>
+              <div className="mt-0.5 text-[11px] text-zinc-500">
+                {plan.willTonemapHdr ? 'HDR → BT.709 SDR' : 'Zero lag throttle'}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-3.5">
+              <div className="text-[11px] text-zinc-400">TikTok Patch</div>
+              <div className="mt-1 text-sm font-bold text-fuchsia-300">
+                {PATCH_MODE_INFO[settings.patchMode].label.replace(' Patch', '')}
+              </div>
+              <div className="mt-0.5 text-[11px] text-zinc-500">Lossless MP4 box</div>
+            </div>
+          </div>
+
+          {/* Inline 60 FPS Speed Choice ONLY when source < 58 fps */}
+          {isBelow60Fps && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3">
+              <div className="text-xs">
+                <span className="font-semibold text-sky-200">
+                  {meta.fps} fps → 60 FPS engine:
+                </span>{' '}
+                <span className="text-zinc-300">
+                  Optical Flow gives the smoothest motion; Frame Blend renders much faster.
+                </span>
+              </div>
+              <div className="inline-flex rounded-lg border border-zinc-700 bg-zinc-950 p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => update('fpsBoost', 'optical-flow-60')}
+                  className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                    settings.fpsBoost === 'optical-flow-60'
+                      ? 'bg-sky-400/20 text-sky-200'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Optical Flow (Best)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => update('fpsBoost', 'blend-60')}
+                  className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                    settings.fpsBoost === 'blend-60'
+                      ? 'bg-sky-400/20 text-sky-200'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Frame Blend (Faster)
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Compact Automatic Steps */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              Automatic Pipeline
+            </div>
+            {plan.steps.map((step, i) => (
+              <div
+                key={step.id}
+                className="flex items-start justify-between gap-3 rounded-xl border border-zinc-800/90 bg-zinc-950/70 p-3"
+              >
+                <div>
+                  <div className="text-xs font-semibold text-zinc-100">
+                    {i + 1}. {step.label}
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">{step.detail}</p>
+                </div>
+                <span
+                  className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium ${ENGINE_BADGE[step.engine]}`}
+                >
+                  {ENGINE_LABEL[step.engine]}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {plan.warnings.length > 0 && (
+            <div className="space-y-2">
+              {plan.warnings.map((w, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                  <span>{w}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onStart}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-fuchsia-400 px-6 py-4 text-sm font-bold text-zinc-950 shadow-lg shadow-cyan-500/25 transition hover:brightness-110 active:scale-[0.99]"
+          >
+            <Crown className="h-4 w-4" />
+            Export Best Quality for TikTok
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+      ) : (
+        /* Full Two-Column Custom Studio Grid */
+        <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Presets, Patcher, Advanced Settings */}
         <div className="space-y-6 lg:col-span-7">
           {/* 1. Optimization Presets */}
@@ -482,6 +692,7 @@ export function ConfigWorkspace({
                     <div className="flex flex-wrap gap-1.5">
                       {(
                         [
+                          ['ultra-crf', 'Ultra CRF 16'],
                           ['smart', 'Smart 82% Cap'],
                           ['vbv-7m', '7 Mbps VBV'],
                           ['manual', 'Manual Mbps'],
@@ -709,7 +920,8 @@ export function ConfigWorkspace({
             </p>
           </div>
         </aside>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
