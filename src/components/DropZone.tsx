@@ -98,7 +98,7 @@ export function DropZone({ onSelectFile, isProbing, error }: DropZoneProps) {
             Auto 1080p / 4K Cap
           </span>
           <span className="rounded-md border border-zinc-800 bg-zinc-950/80 px-2.5 py-1">
-            60–120 FPS Preserved
+            Any Video → 60 FPS Boost
           </span>
           <span className="rounded-md border border-zinc-800 bg-zinc-950/80 px-2.5 py-1">
             Hable HDR → SDR

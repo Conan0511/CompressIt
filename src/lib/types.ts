@@ -19,6 +19,8 @@ export type ResolutionCap = 'source' | '2160' | '1080' | '720';
 
 export type FpsCap = 'source' | '60' | '30';
 
+export type FpsBoostMode = 'off' | 'dup-60' | 'blend-60' | 'optical-flow-60';
+
 export type AudioBitrateChoice = 128 | 192 | 256;
 
 export interface HardwareCapabilities {
@@ -55,6 +57,7 @@ export interface CompressSettings {
   keepSmallerOriginal: boolean;
   resolutionCap: ResolutionCap;
   fpsCap: FpsCap;
+  fpsBoost: FpsBoostMode;
   codec: VideoCodecChoice;
   /** Target video bitrate in Mbps when bitrateMode is 'manual' */
   manualBitrateMbps: number;
@@ -82,6 +85,7 @@ export interface PipelinePlan {
   targetWidth: number;
   targetHeight: number;
   willDownscale: boolean;
+  willBoostFps: boolean;
   willTonemapHdr: boolean;
   targetVideoBitrateBps: number | null;
   estimatedOutputBytes: number;

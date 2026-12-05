@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Cpu,
   FileVideo,
+  Gauge,
   Layers,
   RefreshCw,
   SlidersHorizontal,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import {
+  FPS_BOOST_INFO,
   PATCH_MODE_INFO,
   PRESET_DEFINITIONS,
   createSettingsForPreset,
@@ -25,6 +27,7 @@ import type {
   AudioBitrateChoice,
   CompressSettings,
   ContainerPatchMode,
+  FpsBoostMode,
   FpsCap,
   PipelinePlan,
   ResolutionCap,
@@ -71,6 +74,7 @@ export function ConfigWorkspace({
   const [showPreview, setShowPreview] = useState(false);
 
   const srcBitrate = resolveSourceBitrateBps(meta);
+  const fpsBoostModes: FpsBoostMode[] = ['off', 'blend-60', 'optical-flow-60', 'dup-60'];
   const patchModes: ContainerPatchMode[] = [
     'silent-tail',
     'oqm-reference',
@@ -78,6 +82,7 @@ export function ConfigWorkspace({
     'mpegts-720p60',
     'none',
   ];
+  const isBelow60Fps = meta.fps !== null && meta.fps < 58;
 
   const update = <K extends keyof CompressSettings>(key: K, value: CompressSettings[K]) => {
     onChangeSettings({
@@ -206,7 +211,9 @@ export function ConfigWorkspace({
                     key={preset.id}
                     type="button"
                     onClick={() => {
-                      onChangeSettings(createSettingsForPreset(preset.id));
+                      const next = createSettingsForPreset(preset.id);
+                      next.fpsBoost = settings.fpsBoost;
+                      onChangeSettings(next);
                       if (preset.id === 'custom') setShowAdvanced(true);
                     }}
                     className={`rounded-xl border p-3.5 text-left transition-all ${
@@ -264,12 +271,76 @@ export function ConfigWorkspace({
             )}
           </section>
 
-          {/* 2. TikTok Container Patching */}
+          {/* 2. Convert Any Video to 60 FPS */}
+          <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Gauge className="h-4 w-4 text-sky-400" />
+                <h3 className="text-sm font-semibold text-white">
+                  2. Convert Any Video to 60 FPS
+                </h3>
+              </div>
+              {meta.fps !== null && (
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                    isBelow60Fps
+                      ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  }`}
+                >
+                  {isBelow60Fps
+                    ? `Source is ${meta.fps} fps · Ready to boost`
+                    : `Already ${meta.fps} fps`}
+                </span>
+              )}
+            </div>
+            <p className="mb-4 text-xs text-zinc-400">
+              Turn 24 fps or 30 fps footage into native 60.00 fps locally before TikTok patching.
+            </p>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              {fpsBoostModes.map((mode) => {
+                const info = FPS_BOOST_INFO[mode];
+                const selected = settings.fpsBoost === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => update('fpsBoost', mode)}
+                    className={`rounded-xl border p-3 text-left transition-all ${
+                      selected
+                        ? 'border-sky-400/80 bg-sky-500/10'
+                        : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-white">{info.label}</span>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          selected
+                            ? 'bg-sky-400/20 text-sky-200'
+                            : 'bg-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        {info.badge}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[10px] font-medium text-zinc-500">{info.speed}</div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                      {info.summary}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 3. TikTok Container Patching */}
           <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
             <div className="mb-3 flex items-center gap-2">
               <Layers className="h-4 w-4 text-fuchsia-400" />
               <h3 className="text-sm font-semibold text-white">
-                2. TikTok Container / Upload Method Patch
+                3. TikTok Container / Upload Method Patch
               </h3>
             </div>
             <p className="mb-4 text-xs text-zinc-400">
@@ -323,7 +394,7 @@ export function ConfigWorkspace({
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="h-4 w-4 text-zinc-400" />
                 <span className="text-sm font-semibold text-white">
-                  3. Fine-Tune Encoding Parameters
+                  4. Fine-Tune Encoding Parameters
                 </span>
               </div>
               {showAdvanced ? (

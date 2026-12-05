@@ -17,6 +17,7 @@ export interface WebCodecsEncodeParams {
   targetHeight: number;
   targetVideoBitrateBps: number;
   fpsCap: 'source' | '60' | '30';
+  forceFps60?: boolean;
   sourceFps: number | null;
   audioBitrateKbps: number;
   hasAudio: boolean;
@@ -56,7 +57,9 @@ async function runSingleWebCodecsPass(
     forceTranscode: true,
   };
 
-  if (params.fpsCap !== 'source') {
+  if (params.forceFps60) {
+    videoOptions.frameRate = 60;
+  } else if (params.fpsCap !== 'source') {
     const capNum = Number(params.fpsCap);
     if (!params.sourceFps || params.sourceFps > capNum + 0.5) {
       videoOptions.frameRate = capNum;

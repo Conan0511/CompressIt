@@ -1,5 +1,6 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { fetchFile } from '@ffmpeg/util';
+import type { FpsBoostMode } from './types';
 
 let ffmpegInstance: FFmpeg | null = null;
 let ffmpegLoadingPromise: Promise<FFmpeg> | null = null;
@@ -53,6 +54,7 @@ export interface FfmpegEncodeParams {
   targetHeight: number;
   downscale: boolean;
   fpsCap: 'source' | '60' | '30';
+  fpsBoost: FpsBoostMode;
   sourceFps: number | null;
   mode: 'compat-crf' | 'vbv-7m' | 'target-bitrate';
   targetVideoBitrateBps: number;
@@ -99,6 +101,16 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
       );
     }
 
+    if (params.fpsBoost === 'blend-60') {
+      filters.push('minterpolate=fps=60:mi_mode=blend');
+    } else if (params.fpsBoost === 'optical-flow-60') {
+      filters.push(
+        'minterpolate=fps=60:mi_mode=mci:mc_mode=obmc:me_mode=bidir:vsbmc=1:scd=fdiff',
+      );
+    } else if (params.fpsBoost === 'dup-60') {
+      filters.push('fps=60');
+    }
+
     if (params.tonemapHdr && params.isHdrSource) {
       // Hable HDR -> BT.709 SDR tonemap (mirrors Anti-Lag SDR pipeline)
       filters.push(
@@ -137,7 +149,9 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
       );
     }
 
-    if (params.fpsCap !== 'source') {
+    if (params.fpsBoost !== 'off') {
+      args.push('-r', '60');
+    } else if (params.fpsCap !== 'source') {
       const capNum = Number(params.fpsCap);
       if (!params.sourceFps || params.sourceFps > capNum + 0.5) {
         args.push('-r', String(capNum));
@@ -156,9 +170,10 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
         '7000000',
         '-bufsize',
         '7000000',
-        '-vsync',
-        '0',
       );
+      if (params.fpsBoost === 'off') {
+        args.push('-vsync', '0');
+      }
     } else if (params.mode === 'target-bitrate') {
       const bps = Math.max(250_000, Math.round(params.targetVideoBitrateBps));
       const maxrate = Math.round(bps * 1.25);
@@ -213,9 +228,15 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
     );
 
     params.onStatus?.(
-      params.mode === 'vbv-7m'
-        ? 'Encoding Anti-Lag SDR (7 Mbps VBV) via FFmpeg.wasm…'
-        : 'Encoding H.264 MP4 via FFmpeg.wasm…',
+      params.fpsBoost === 'optical-flow-60'
+        ? 'Interpolating 60 FPS with Optical Flow (minterpolate) via FFmpeg.wasm…'
+        : params.fpsBoost === 'blend-60'
+          ? 'Converting to Smooth 60 FPS (Frame Blend) via FFmpeg.wasm…'
+          : params.fpsBoost === 'dup-60'
+            ? 'Converting to 60 FPS via FFmpeg.wasm…'
+            : params.mode === 'vbv-7m'
+              ? 'Encoding Anti-Lag SDR (7 Mbps VBV) via FFmpeg.wasm…'
+              : 'Encoding H.264 MP4 via FFmpeg.wasm…',
     );
 
     let exitCode = await ffmpeg.exec(args);

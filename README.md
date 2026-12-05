@@ -14,7 +14,13 @@ Everything runs locally in your browser tab — zero server uploads, zero daily 
 - Uses **GPU WebCodecs (`Mediabunny`)** single-pass VBR (`82%` of source bitrate, floored at `250 kbps`, capped by pixel-area ladder — `≤ 3.8 Mbps` for `1080×1920`, `2s` keyframe interval, `faststart`) with automatic fallback to **FFmpeg.wasm** (`libx264 superfast -crf 24 yuv420p`, `192k 48kHz` AAC).
 - **Smart Skip & Size Guard**: Skips redundant re-encoding when an MP4 is already optimal, and discards the encode if the output ever grows larger than a compatible MP4 source.
 
-### 2. TikTok Anti-Lag SDR *(7 Mbps VBV + HDR → BT.709 Hable Tonemap)*
+### 2. Convert Any Video to 60 FPS
+- **Smooth 60 FPS (Frame Blend)**: Uses FFmpeg.wasm `minterpolate=fps=60:mi_mode=blend` to convert 24/25/30fps or VFR clips into smooth `60.00 fps` with zero cut-warping artifacts.
+- **True Optical Flow 60 FPS**: Motion-compensated bidirectional OBMC interpolation (`minterpolate=fps=60:mi_mode=mci:mc_mode=obmc:me_mode=bidir:vsbmc=1:scd=fdiff`) with scene-cut detection for ultra-smooth short edits.
+- **Instant 60 FPS (Frame Doubler)**: GPU-accelerated WebCodecs `60.00 fps` conversion with crisp frames and zero motion blur.
+- Automatically detects if a source is already `≥ 58 fps` so it won't waste time re-interpolating native 60fps footage.
+
+### 3. TikTok Anti-Lag SDR *(7 Mbps VBV + HDR → BT.709 Hable Tonemap)*
 - Automatically flags **HDR (PQ/HLG) / BT.2020** clips.
 - Runs **FFmpeg.wasm** with a strict **7 Mbps VBV ceiling** (`-b:v 7M -maxrate 7M -bufsize 7M`), Hable HDR → BT.709 SDR tonemapping, and 8-bit `yuv420p` output to prevent playback stutter and washed-out colors on TikTok.
 

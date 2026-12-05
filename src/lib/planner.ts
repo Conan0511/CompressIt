@@ -1,6 +1,7 @@
 import type {
   CompressSettings,
   ContainerPatchMode,
+  FpsBoostMode,
   HardwareCapabilities,
   OptimizationPresetId,
   PipelinePlan,
@@ -32,6 +33,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       keepSmallerOriginal: true,
       resolutionCap: '1080',
       fpsCap: 'source',
+      fpsBoost: 'off',
       codec: 'avc',
       manualBitrateMbps: 8.5,
       targetSizeMb: 28,
@@ -55,6 +57,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       keepSmallerOriginal: true,
       resolutionCap: '1080',
       fpsCap: 'source',
+      fpsBoost: 'off',
       codec: 'auto',
       manualBitrateMbps: 3.8,
       targetSizeMb: 18,
@@ -78,6 +81,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       keepSmallerOriginal: false,
       resolutionCap: '1080',
       fpsCap: 'source',
+      fpsBoost: 'off',
       codec: 'avc',
       manualBitrateMbps: 7,
       targetSizeMb: 20,
@@ -101,6 +105,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       keepSmallerOriginal: true,
       resolutionCap: '2160',
       fpsCap: 'source',
+      fpsBoost: 'off',
       codec: 'auto',
       manualBitrateMbps: 12,
       targetSizeMb: 45,
@@ -124,6 +129,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       keepSmallerOriginal: true,
       resolutionCap: '1080',
       fpsCap: '60',
+      fpsBoost: 'off',
       codec: 'avc',
       manualBitrateMbps: 2.5,
       targetSizeMb: 10,
@@ -147,6 +153,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       keepSmallerOriginal: true,
       resolutionCap: '1080',
       fpsCap: 'source',
+      fpsBoost: 'off',
       codec: 'avc',
       manualBitrateMbps: 5,
       targetSizeMb: 15,
@@ -158,6 +165,39 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
     },
   },
 ];
+
+export const FPS_BOOST_INFO: Record<
+  FpsBoostMode,
+  { label: string; badge: string; speed: string; summary: string }
+> = {
+  off: {
+    label: 'Keep Source FPS',
+    badge: 'ORIGINAL',
+    speed: 'Instant',
+    summary: 'Preserves your original frame rate without synthesizing or duplicating frames.',
+  },
+  'blend-60': {
+    label: 'Smooth 60 FPS (Frame Blend)',
+    badge: 'RECOMMENDED',
+    speed: 'Fast · FFmpeg.wasm',
+    summary:
+      'Blends intermediate frames via minterpolate (mi_mode=blend) to turn 24/30fps clips into smooth 60.00 fps with zero warping on fast cuts.',
+  },
+  'optical-flow-60': {
+    label: 'True Optical Flow 60 FPS',
+    badge: 'ULTRA SMOOTH',
+    speed: 'Slow · CPU Heavy',
+    summary:
+      'Synthesizes motion-compensated intermediate frames (OBMC bidirectional optical flow + scene-cut detection). Best for short edits (≤ 20s).',
+  },
+  'dup-60': {
+    label: 'Instant 60 FPS (Frame Doubler)',
+    badge: 'FASTEST · GPU',
+    speed: 'Blazing · WebCodecs',
+    summary:
+      'Converts any 24/30fps video into a native 60.00 fps stream on your GPU with crisp frames and zero motion blur.',
+  },
+};
 
 export const PATCH_MODE_INFO: Record<
   ContainerPatchMode,
@@ -311,16 +351,32 @@ export function buildPipelinePlan(
   caps: HardwareCapabilities,
 ): PipelinePlan {
   const dims = computeTargetDimensions(meta.width, meta.height, settings.resolutionCap);
-  const targetVideoBitrateBps = settings.reencode
+  const alreadyHighFps = meta.fps !== null && meta.fps >= 58;
+  const willBoostFps = settings.fpsBoost !== 'off' && !alreadyHighFps;
+  const effectiveReencode = settings.reencode || willBoostFps;
+
+  const targetVideoBitrateBps = effectiveReencode
     ? computeTargetVideoBitrateBps(meta, settings, dims.width, dims.height)
     : null;
 
   const isMp4 = isMp4File(meta.name, meta.mimeType);
   const srcBitrate = resolveSourceBitrateBps(meta);
   const willTonemapHdr =
-    settings.reencode && (settings.forceHdrTonemap || (meta.isHdr && settings.preset === 'tiktok-antilag'));
+    effectiveReencode && (settings.forceHdrTonemap || (meta.isHdr && settings.preset === 'tiktok-antilag'));
 
   const warnings: string[] = [];
+
+  if (settings.fpsBoost !== 'off' && alreadyHighFps) {
+    warnings.push(
+      `Source is already ${meta.fps} fps — 60 FPS upsampling will be skipped automatically.`,
+    );
+  }
+
+  if (willBoostFps && settings.fpsBoost === 'optical-flow-60' && meta.duration > 20) {
+    warnings.push(
+      `True Optical Flow runs on CPU inside FFmpeg.wasm and can take several minutes on a ${Math.round(meta.duration)}s clip. Consider "Smooth 60 FPS (Frame Blend)" for faster results.`,
+    );
+  }
 
   if (meta.isHdr && !willTonemapHdr) {
     warnings.push(
@@ -334,17 +390,17 @@ export function buildPipelinePlan(
     );
   }
 
-  if (settings.reencode && !caps.webCodecs && !settings.preferFfmpeg) {
+  if (effectiveReencode && !caps.webCodecs && !settings.preferFfmpeg && !willBoostFps) {
     warnings.push(
       'Hardware WebCodecs is unavailable in this browser. CompressIt will automatically use FFmpeg.wasm software encoding.',
     );
   }
 
   // Smart skip check (fixes CompressBase blindly re-encoding already-small MP4s!)
-  let willReencode = settings.reencode;
+  let willReencode = effectiveReencode;
   let skipReason: string | null = null;
 
-  if (!settings.reencode) {
+  if (!effectiveReencode) {
     willReencode = false;
     skipReason = 'Re-encode disabled — preserving original video packets losslessly.';
   } else if (
@@ -352,6 +408,7 @@ export function buildPipelinePlan(
     isMp4 &&
     !dims.downscaled &&
     !willTonemapHdr &&
+    !willBoostFps &&
     settings.fpsCap === 'source' &&
     targetVideoBitrateBps !== null &&
     srcBitrate > 0 &&
@@ -372,9 +429,13 @@ export function buildPipelinePlan(
   let resolvedCodec: 'avc' | 'hevc' | 'copy' = 'copy';
 
   if (willReencode) {
+    const needsFfmpegForFpsBoost =
+      willBoostFps &&
+      (settings.fpsBoost === 'blend-60' || settings.fpsBoost === 'optical-flow-60');
     const needsFfmpeg =
       settings.preferFfmpeg ||
       willTonemapHdr ||
+      needsFfmpegForFpsBoost ||
       settings.bitrateMode === 'vbv-7m' ||
       !caps.webCodecs;
 
@@ -398,7 +459,13 @@ export function buildPipelinePlan(
   if (willReencode && targetVideoBitrateBps && meta.duration > 0) {
     const audioBps = meta.hasAudio ? settings.audioBitrateKbps * 1000 : 0;
     estimatedOutputBytes = Math.round(((targetVideoBitrateBps + audioBps) * meta.duration) / 8);
-    if (settings.keepSmallerOriginal && isMp4 && !dims.downscaled && !willTonemapHdr) {
+    if (
+      settings.keepSmallerOriginal &&
+      isMp4 &&
+      !dims.downscaled &&
+      !willTonemapHdr &&
+      !willBoostFps
+    ) {
       estimatedOutputBytes = Math.min(estimatedOutputBytes, meta.size);
     }
   }
@@ -420,6 +487,16 @@ export function buildPipelinePlan(
     });
   }
 
+  if (willBoostFps) {
+    const boostInfo = FPS_BOOST_INFO[settings.fpsBoost];
+    steps.push({
+      id: 'fps-boost',
+      label: `Convert ${meta.fps ? `${meta.fps} fps` : 'Source'} → 60 FPS (${boostInfo.label})`,
+      detail: boostInfo.summary,
+      engine: settings.fpsBoost === 'dup-60' && primaryEngine === 'webcodecs' ? 'webcodecs' : 'ffmpeg',
+    });
+  }
+
   if (willReencode) {
     if (primaryEngine === 'webcodecs') {
       steps.push({
@@ -432,12 +509,14 @@ export function buildPipelinePlan(
       const modeDesc =
         settings.bitrateMode === 'vbv-7m'
           ? '7 Mbps VBV ceiling (-maxrate 7M -bufsize 7M)'
-          : `libx264 ~${formatMbps(targetVideoBitrateBps ?? 0)} / CRF 24`;
+          : `libx264 ~${formatMbps(targetVideoBitrateBps ?? 0)}`;
       steps.push({
         id: 'encode',
         label: willTonemapHdr
           ? 'FFmpeg.wasm Anti-Lag SDR + Hable HDR Tonemap'
-          : 'FFmpeg.wasm H.264 Compatibility Encode',
+          : willBoostFps
+            ? 'FFmpeg.wasm 60 FPS H.264 Encode'
+            : 'FFmpeg.wasm H.264 Compatibility Encode',
         detail: `${modeDesc}, 8-bit yuv420p, AAC ${settings.audioBitrateKbps} kbps.`,
         engine: 'ffmpeg',
       });
@@ -472,6 +551,7 @@ export function buildPipelinePlan(
     targetWidth: dims.width,
     targetHeight: dims.height,
     willDownscale: dims.downscaled,
+    willBoostFps,
     willTonemapHdr,
     targetVideoBitrateBps,
     estimatedOutputBytes,

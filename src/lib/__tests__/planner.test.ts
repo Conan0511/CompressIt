@@ -135,4 +135,32 @@ describe('computeTargetVideoBitrateBps & buildPipelinePlan', () => {
     expect(bps).toBeGreaterThan(2_800_000);
     expect(bps).toBeLessThan(3_300_000);
   });
+
+  it('converts 30fps videos to 60fps via Smooth Blend, Optical Flow, or Instant GPU Doubler', () => {
+    const meta30: VideoMetadata = {
+      ...BASE_META,
+      fps: 30,
+      videoBitrate: 5_000_000,
+      containerBitrate: 5_200_000,
+    };
+
+    const blendSettings = createSettingsForPreset('tiktok-super-hd');
+    blendSettings.fpsBoost = 'blend-60';
+    const blendPlan = buildPipelinePlan(meta30, blendSettings, GPU_CAPS);
+    expect(blendPlan.willBoostFps).toBe(true);
+    expect(blendPlan.willReencode).toBe(true);
+    expect(blendPlan.primaryEngine).toBe('ffmpeg');
+    expect(blendPlan.steps.some((s) => s.id === 'fps-boost')).toBe(true);
+
+    const dupSettings = createSettingsForPreset('tiktok-super-hd');
+    dupSettings.fpsBoost = 'dup-60';
+    const dupPlan = buildPipelinePlan(meta30, dupSettings, GPU_CAPS);
+    expect(dupPlan.willBoostFps).toBe(true);
+    expect(dupPlan.primaryEngine).toBe('webcodecs');
+
+    // Already 60fps source skips boost automatically
+    const already60Plan = buildPipelinePlan(BASE_META, blendSettings, GPU_CAPS);
+    expect(already60Plan.willBoostFps).toBe(false);
+    expect(already60Plan.warnings.some((w) => /Already|already/i.test(w))).toBe(true);
+  });
 });

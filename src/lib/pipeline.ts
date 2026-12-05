@@ -80,6 +80,7 @@ export async function runCompressionPipeline(params: {
           targetHeight: plan.targetHeight,
           targetVideoBitrateBps: plan.targetVideoBitrateBps,
           fpsCap: settings.fpsCap,
+          forceFps60: plan.willBoostFps && settings.fpsBoost === 'dup-60',
           sourceFps: meta.fps,
           audioBitrateKbps: settings.audioBitrateKbps,
           hasAudio: meta.hasAudio,
@@ -118,6 +119,7 @@ export async function runCompressionPipeline(params: {
           targetHeight: plan.targetHeight,
           downscale: plan.willDownscale,
           fpsCap: settings.fpsCap,
+          fpsBoost: plan.willBoostFps ? settings.fpsBoost : 'off',
           sourceFps: meta.fps,
           mode:
             settings.bitrateMode === 'smart'
@@ -150,9 +152,11 @@ export async function runCompressionPipeline(params: {
       onProgress?.({
         stage: 'encoding',
         progress: 10,
-        message: plan.willTonemapHdr
-          ? 'Preparing Anti-Lag SDR + HDR tonemap via FFmpeg.wasm…'
-          : 'Preparing FFmpeg.wasm H.264 encoder…',
+        message: plan.willBoostFps
+          ? 'Preparing 60 FPS conversion via FFmpeg.wasm…'
+          : plan.willTonemapHdr
+            ? 'Preparing Anti-Lag SDR + HDR tonemap via FFmpeg.wasm…'
+            : 'Preparing FFmpeg.wasm H.264 encoder…',
       });
 
       workingBlob = await encodeWithFfmpeg({
@@ -162,6 +166,7 @@ export async function runCompressionPipeline(params: {
         targetHeight: plan.targetHeight,
         downscale: plan.willDownscale,
         fpsCap: settings.fpsCap,
+        fpsBoost: plan.willBoostFps ? settings.fpsBoost : 'off',
         sourceFps: meta.fps,
         mode:
           settings.bitrateMode === 'vbv-7m'
@@ -191,12 +196,13 @@ export async function runCompressionPipeline(params: {
       keptOriginalVideo = false;
     }
 
-    // Post-encode size guard: never bloat an already-smaller MP4 when no resize/HDR conversion was required
+    // Post-encode size guard: never bloat an already-smaller MP4 when no resize/HDR/FPS conversion was required
     if (
       settings.keepSmallerOriginal &&
       isMp4 &&
       !plan.willDownscale &&
       !plan.willTonemapHdr &&
+      !plan.willBoostFps &&
       workingBlob.size >= file.size
     ) {
       extraNotes.push(
