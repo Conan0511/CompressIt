@@ -1,0 +1,53 @@
+# CompressIt
+
+**100% client-side video compressor & TikTok quality optimizer** powered by hardware **WebCodecs** ([Mediabunny](https://github.com/Vanilagy/mediabunny)), **FFmpeg.wasm**, automatic **HDR → BT.709 tonemapping**, and lossless **MP4 container patching**.
+
+Everything runs locally in your browser tab — zero server uploads, zero daily quotas, and full visibility into every encoding & container parameter before you click Start.
+
+---
+
+## Features
+
+### 1. TikTok Smart Optimize *(Hardware WebCodecs + FFmpeg.wasm Fallback)*
+- Automatically probes input resolution, frame rate, bitrate, codecs, audio channels, and HDR/color-space metadata locally.
+- Auto-downscales inputs above `1080 × 1920` (preserving aspect ratio and even dimensions) when the 1080p cap is enabled.
+- Uses **GPU WebCodecs (`Mediabunny`)** single-pass VBR (`82%` of source bitrate, floored at `250 kbps`, capped by pixel-area ladder — `≤ 3.8 Mbps` for `1080×1920`, `2s` keyframe interval, `faststart`) with automatic fallback to **FFmpeg.wasm** (`libx264 superfast -crf 24 yuv420p`, `192k 48kHz` AAC).
+- **Smart Skip & Size Guard**: Skips redundant re-encoding when an MP4 is already optimal, and discards the encode if the output ever grows larger than a compatible MP4 source.
+
+### 2. TikTok Anti-Lag SDR *(7 Mbps VBV + HDR → BT.709 Hable Tonemap)*
+- Automatically flags **HDR (PQ/HLG) / BT.2020** clips.
+- Runs **FFmpeg.wasm** with a strict **7 Mbps VBV ceiling** (`-b:v 7M -maxrate 7M -bufsize 7M`), Hable HDR → BT.709 SDR tonemapping, and 8-bit `yuv420p` output to prevent playback stutter and washed-out colors on TikTok.
+
+### 3. Lossless MP4 Container / Upload Method Patching
+- **Silent-Tail Patch** *(recommended)*: Keeps compressed video packets untouched, appends a tiny silent AAC tail and duplicates the AAC-LC stereo track (auto-normalizes audio only if needed without touching video).
+- **OQM Reference Patch**: Losslessly rewrites `moov` (`faststart`, zeroed timestamps, unknown movie duration, video `elst +1`, decoy audio track, clean metadata, trailing pad) with byte-level verification checks.
+- **FPS Patch (`-itsscale 2`)**: Lossless FFmpeg stream copy with 2× container timestamp scaling.
+- **720p60 MPEG-TS Remux**: Copies video with AAC audio into MPEG-TS wrapped with a `.mp4` extension.
+- **Clean MP4 (`+faststart`)**: Standard web-ready MP4 with no container tricks (ideal for Discord/WhatsApp via **Compact Share** target-MB mode).
+
+---
+
+## Quick Start
+
+```bash
+npm install
+npm run dev
+```
+
+`postinstall` automatically copies `@ffmpeg/core` ESM assets (`ffmpeg-core.js`, `ffmpeg-core.wasm`) into `public/ffmpeg/` so FFmpeg.wasm runs reliably offline/locally without CDN failures.
+
+### Build & Test
+
+```bash
+npm test
+npm run build
+npm run preview
+```
+
+---
+
+## Tech Stack & Attribution
+
+- **Frontend**: React 19, TypeScript, Vite 6, Tailwind CSS v4, Lucide Icons
+- **Media Engines**: [`mediabunny`](https://github.com/Vanilagy/mediabunny) (WebCodecs), [`@ffmpeg/ffmpeg`](https://github.com/ffmpegwasm/ffmpeg.wasm) (FFmpeg.wasm)
+- **MP4 Container Patchers**: Adapted under the MIT License from [Open Quality Method (`naveen-gunawardana/open-quality-method`)](https://github.com/naveen-gunawardana/open-quality-method) and [tiktok-lossless-upload (`buwryme/tiktok-lossless-upload`)](https://github.com/buwryme/tiktok-lossless-upload). See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

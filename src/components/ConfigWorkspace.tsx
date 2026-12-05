@@ -1,0 +1,644 @@
+import {
+  AlertTriangle,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Cpu,
+  FileVideo,
+  Layers,
+  RefreshCw,
+  SlidersHorizontal,
+  Sparkles,
+  Wrench,
+} from 'lucide-react';
+import { useState } from 'react';
+import {
+  PATCH_MODE_INFO,
+  PRESET_DEFINITIONS,
+  createSettingsForPreset,
+  formatBytes,
+  formatDuration,
+  formatMbps,
+  resolveSourceBitrateBps,
+} from '../lib/planner';
+import type {
+  AudioBitrateChoice,
+  CompressSettings,
+  ContainerPatchMode,
+  FpsCap,
+  PipelinePlan,
+  ResolutionCap,
+  VideoCodecChoice,
+  VideoMetadata,
+} from '../lib/types';
+
+interface ConfigWorkspaceProps {
+  meta: VideoMetadata;
+  previewUrl: string;
+  settings: CompressSettings;
+  plan: PipelinePlan;
+  error: string | null;
+  onChangeSettings: (next: CompressSettings) => void;
+  onChangeVideo: () => void;
+  onStart: () => void;
+}
+
+const ENGINE_BADGE: Record<string, string> = {
+  webcodecs: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
+  ffmpeg: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+  'mp4-patch': 'border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300',
+  skip: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+};
+
+const ENGINE_LABEL: Record<string, string> = {
+  webcodecs: 'WebCodecs GPU',
+  ffmpeg: 'FFmpeg.wasm',
+  'mp4-patch': 'Lossless MP4 Box',
+  skip: 'Passthrough',
+};
+
+export function ConfigWorkspace({
+  meta,
+  previewUrl,
+  settings,
+  plan,
+  error,
+  onChangeSettings,
+  onChangeVideo,
+  onStart,
+}: ConfigWorkspaceProps) {
+  const [showAdvanced, setShowAdvanced] = useState(settings.preset === 'custom');
+  const [showPreview, setShowPreview] = useState(false);
+
+  const srcBitrate = resolveSourceBitrateBps(meta);
+  const patchModes: ContainerPatchMode[] = [
+    'silent-tail',
+    'oqm-reference',
+    'fps-itsscale',
+    'mpegts-720p60',
+    'none',
+  ];
+
+  const update = <K extends keyof CompressSettings>(key: K, value: CompressSettings[K]) => {
+    onChangeSettings({
+      ...settings,
+      [key]: value,
+    });
+  };
+
+  const estDeltaPct =
+    meta.size > 0 ? Math.round(((plan.estimatedOutputBytes - meta.size) / meta.size) * 100) : 0;
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      {/* Source Video Inspector Header */}
+      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-700/80 bg-zinc-950 text-cyan-400">
+              <FileVideo className="h-6 w-6" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-base font-semibold text-white">{meta.name}</h2>
+                {meta.isHdr && (
+                  <span className="rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
+                    HDR / {meta.colorTransfer?.toUpperCase() ?? meta.colorPrimaries?.toUpperCase() ?? 'WIDE'}
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+                <span>
+                  {meta.width} × {meta.height}
+                </span>
+                <span>·</span>
+                <span>{meta.fps ? `${meta.fps} fps` : 'FPS unknown'}</span>
+                <span>·</span>
+                <span>{formatDuration(meta.duration)}</span>
+                <span>·</span>
+                <span>{formatBytes(meta.size)}</span>
+                {srcBitrate > 0 && (
+                  <>
+                    <span>·</span>
+                    <span>{formatMbps(srcBitrate)}</span>
+                  </>
+                )}
+                {meta.videoCodec && (
+                  <>
+                    <span>·</span>
+                    <span className="uppercase">{meta.videoCodec}</span>
+                  </>
+                )}
+                <span>·</span>
+                <span>
+                  {meta.hasAudio
+                    ? `${(meta.audioCodec ?? 'audio').toUpperCase()}${meta.audioChannels ? ` ${meta.audioChannels}ch` : ''}`
+                    : 'No audio'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPreview((v) => !v)}
+              className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-white"
+            >
+              {showPreview ? 'Hide preview' : 'Preview source'}
+            </button>
+            <button
+              type="button"
+              onClick={onChangeVideo}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-white"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Change video
+            </button>
+          </div>
+        </div>
+
+        {showPreview && (
+          <div className="mt-4 overflow-hidden rounded-xl border border-zinc-800 bg-black">
+            <video
+              src={previewUrl}
+              controls
+              playsInline
+              className="mx-auto max-h-80 w-full object-contain"
+            />
+          </div>
+        )}
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+          {error}
+        </div>
+      )}
+
+      {/* Two-Column Studio Grid */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Left: Presets, Patcher, Advanced Settings */}
+        <div className="space-y-6 lg:col-span-7">
+          {/* 1. Optimization Presets */}
+          <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-cyan-400" />
+                <h3 className="text-sm font-semibold text-white">1. Optimization Mode</h3>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={settings.reencode}
+                  onChange={(e) => update('reencode', e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-zinc-600 accent-cyan-400"
+                />
+                Enable video compression
+              </label>
+            </div>
+
+            <div className="grid gap-2.5">
+              {PRESET_DEFINITIONS.map((preset) => {
+                const selected = settings.preset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      onChangeSettings(createSettingsForPreset(preset.id));
+                      if (preset.id === 'custom') setShowAdvanced(true);
+                    }}
+                    className={`rounded-xl border p-3.5 text-left transition-all ${
+                      selected
+                        ? 'border-cyan-400/80 bg-cyan-500/10 shadow-[0_0_24px_-12px_rgba(34,211,238,0.5)]'
+                        : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700 hover:bg-zinc-900'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-white">{preset.name}</span>
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-semibold tracking-wider ${
+                          selected
+                            ? 'bg-cyan-400/20 text-cyan-200'
+                            : 'bg-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        {preset.badge}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs font-medium text-zinc-300">{preset.tagline}</p>
+                    {selected && (
+                      <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                        {preset.description}
+                      </p>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick inline target size slider for Compact Share / target-size mode */}
+            {settings.reencode && settings.bitrateMode === 'target-size' && (
+              <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-zinc-300">Target File Size</span>
+                  <span className="font-semibold text-cyan-300">{settings.targetSizeMb} MB</span>
+                </div>
+                <input
+                  type="range"
+                  min={2}
+                  max={100}
+                  step={1}
+                  value={settings.targetSizeMb}
+                  onChange={(e) => update('targetSizeMb', Number(e.target.value))}
+                  className="mt-2.5 w-full accent-cyan-400"
+                />
+                <div className="mt-1 flex justify-between text-[11px] text-zinc-500">
+                  <span>2 MB</span>
+                  <span>8 MB (Discord)</span>
+                  <span>25 MB</span>
+                  <span>100 MB</span>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* 2. TikTok Container Patching */}
+          <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <Layers className="h-4 w-4 text-fuchsia-400" />
+              <h3 className="text-sm font-semibold text-white">
+                2. TikTok Container / Upload Method Patch
+              </h3>
+            </div>
+            <p className="mb-4 text-xs text-zinc-400">
+              Applied after optimization without re-encoding your video frames. Pick a container
+              patch for TikTok Web uploads, or choose Clean MP4 for general use.
+            </p>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              {patchModes.map((mode) => {
+                const info = PATCH_MODE_INFO[mode];
+                const selected = settings.patchMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => update('patchMode', mode)}
+                    className={`rounded-xl border p-3 text-left transition-all ${
+                      selected
+                        ? 'border-fuchsia-400/80 bg-fuchsia-500/10'
+                        : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-white">{info.label}</span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          selected
+                            ? 'bg-fuchsia-400/20 text-fuchsia-200'
+                            : 'bg-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        {info.badge}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
+                      {info.summary}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 3. Transparent Advanced Controls */}
+          <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="flex w-full items-center justify-between p-5 text-left"
+            >
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-zinc-400" />
+                <span className="text-sm font-semibold text-white">
+                  3. Fine-Tune Encoding Parameters
+                </span>
+              </div>
+              {showAdvanced ? (
+                <ChevronUp className="h-4 w-4 text-zinc-400" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-zinc-400" />
+              )}
+            </button>
+
+            {showAdvanced && (
+              <div className="space-y-4 border-t border-zinc-800 p-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {/* Resolution Cap */}
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                      Max Resolution (Short Edge)
+                    </label>
+                    <select
+                      value={settings.resolutionCap}
+                      onChange={(e) => update('resolutionCap', e.target.value as ResolutionCap)}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
+                    >
+                      <option value="1080">1080p (TikTok sweet spot)</option>
+                      <option value="2160">4K / 2160p</option>
+                      <option value="720">720p (Compact)</option>
+                      <option value="source">Keep Source Resolution</option>
+                    </select>
+                  </div>
+
+                  {/* FPS Cap */}
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                      Frame Rate Cap
+                    </label>
+                    <select
+                      value={settings.fpsCap}
+                      onChange={(e) => update('fpsCap', e.target.value as FpsCap)}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
+                    >
+                      <option value="source">Preserve Source FPS (60/120+)</option>
+                      <option value="60">Cap at 60 FPS</option>
+                      <option value="30">Cap at 30 FPS</option>
+                    </select>
+                  </div>
+
+                  {/* Codec */}
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                      Video Codec
+                    </label>
+                    <select
+                      value={settings.codec}
+                      onChange={(e) => update('codec', e.target.value as VideoCodecChoice)}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
+                    >
+                      <option value="auto">Auto (HEVC if GPU supports, else H.264)</option>
+                      <option value="avc">H.264 / AVC (Maximum Compatibility)</option>
+                      <option value="hevc">H.265 / HEVC (Higher Efficiency)</option>
+                    </select>
+                  </div>
+
+                  {/* Audio Bitrate */}
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                      AAC Stereo Audio Bitrate
+                    </label>
+                    <select
+                      value={settings.audioBitrateKbps}
+                      onChange={(e) =>
+                        update('audioBitrateKbps', Number(e.target.value) as AudioBitrateChoice)
+                      }
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
+                    >
+                      <option value={128}>128 kbps (Compact / Anti-Lag)</option>
+                      <option value={192}>192 kbps (High Quality)</option>
+                      <option value={256}>256 kbps (Studio)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Bitrate Mode */}
+                <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-zinc-300">Bitrate Strategy</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          ['smart', 'Smart 82% Cap'],
+                          ['vbv-7m', '7 Mbps VBV'],
+                          ['manual', 'Manual Mbps'],
+                          ['target-size', 'Target MB'],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => update('bitrateMode', id)}
+                          className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                            settings.bitrateMode === id
+                              ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/60'
+                              : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {settings.bitrateMode === 'manual' && (
+                    <div className="pt-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-zinc-400">Target Video Bitrate</span>
+                        <span className="font-semibold text-cyan-300">
+                          {settings.manualBitrateMbps.toFixed(1)} Mbps
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={1}
+                        max={20}
+                        step={0.2}
+                        value={settings.manualBitrateMbps}
+                        onChange={(e) => update('manualBitrateMbps', Number(e.target.value))}
+                        className="mt-2 w-full accent-cyan-400"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Smart Behavior Toggles */}
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={settings.skipIfAlreadyOptimal}
+                      onChange={(e) => update('skipIfAlreadyOptimal', e.target.checked)}
+                      className="mt-0.5 h-3.5 w-3.5 rounded accent-cyan-400"
+                    />
+                    <span>
+                      <strong className="block text-zinc-200">Skip if already optimal</strong>
+                      <span className="text-zinc-400">
+                        Avoid re-encoding MP4s already below the target bitrate &amp; resolution.
+                      </span>
+                    </span>
+                  </label>
+
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={settings.keepSmallerOriginal}
+                      onChange={(e) => update('keepSmallerOriginal', e.target.checked)}
+                      className="mt-0.5 h-3.5 w-3.5 rounded accent-cyan-400"
+                    />
+                    <span>
+                      <strong className="block text-zinc-200">Size guard (never bloat)</strong>
+                      <span className="text-zinc-400">
+                        Discard the encode and keep the original MP4 if the output ends up larger.
+                      </span>
+                    </span>
+                  </label>
+
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={settings.forceHdrTonemap}
+                      onChange={(e) => update('forceHdrTonemap', e.target.checked)}
+                      className="mt-0.5 h-3.5 w-3.5 rounded accent-cyan-400"
+                    />
+                    <span>
+                      <strong className="block text-zinc-200">HDR → BT.709 Hable Tonemap</strong>
+                      <span className="text-zinc-400">
+                        Convert HDR/BT.2020 clips to 8-bit SDR yuv420p via FFmpeg.wasm.
+                      </span>
+                    </span>
+                  </label>
+
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={settings.preferFfmpeg}
+                      onChange={(e) => update('preferFfmpeg', e.target.checked)}
+                      className="mt-0.5 h-3.5 w-3.5 rounded accent-cyan-400"
+                    />
+                    <span>
+                      <strong className="block text-zinc-200">Force FFmpeg.wasm engine</strong>
+                      <span className="text-zinc-400">
+                        Use software libx264 directly instead of hardware WebCodecs.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Right Sticky Column: Transparent Live Execution Plan */}
+        <aside className="lg:col-span-5">
+          <div className="sticky top-6 space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5 shadow-xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Wrench className="h-4 w-4 text-cyan-400" />
+                <h3 className="text-sm font-semibold text-white">Live Pipeline Plan</h3>
+              </div>
+              <span className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[11px] font-medium text-zinc-300">
+                {plan.willReencode
+                  ? plan.primaryEngine === 'webcodecs'
+                    ? 'GPU WebCodecs'
+                    : 'FFmpeg.wasm'
+                  : 'Lossless Pass'}
+              </span>
+            </div>
+
+            {/* Key Targets */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-3">
+                <div className="text-[11px] text-zinc-400">Target Resolution</div>
+                <div className="mt-0.5 text-sm font-semibold text-white">
+                  {plan.targetWidth} × {plan.targetHeight}
+                </div>
+                <div className="mt-0.5 text-[11px] text-zinc-500">
+                  {plan.willDownscale ? 'Auto-downscaled' : 'Source kept'}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-3">
+                <div className="text-[11px] text-zinc-400">Target Video Bitrate</div>
+                <div className="mt-0.5 text-sm font-semibold text-white">
+                  {plan.willReencode && plan.targetVideoBitrateBps
+                    ? formatMbps(plan.targetVideoBitrateBps)
+                    : 'Original (copy)'}
+                </div>
+                <div className="mt-0.5 text-[11px] text-zinc-500">
+                  Codec: {plan.resolvedCodec.toUpperCase()}
+                </div>
+              </div>
+
+              <div className="col-span-2 flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950/80 p-3">
+                <div>
+                  <div className="text-[11px] text-zinc-400">Estimated Output Size</div>
+                  <div className="mt-0.5 text-base font-bold text-white">
+                    ~{formatBytes(plan.estimatedOutputBytes)}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[11px] text-zinc-400">vs. Source</div>
+                  <div
+                    className={`mt-0.5 text-sm font-semibold ${
+                      estDeltaPct <= 0 ? 'text-emerald-400' : 'text-amber-300'
+                    }`}
+                  >
+                    {estDeltaPct <= 0 ? `${estDeltaPct}%` : `+${estDeltaPct}%`}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Step-by-step transparency */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                Execution Steps
+              </div>
+              {plan.steps.map((step, i) => (
+                <div
+                  key={step.id}
+                  className="rounded-xl border border-zinc-800/90 bg-zinc-950/60 p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-zinc-100">
+                      {i + 1}. {step.label}
+                    </span>
+                    <span
+                      className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium ${ENGINE_BADGE[step.engine]}`}
+                    >
+                      {ENGINE_LABEL[step.engine]}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{step.detail}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Smart Warnings */}
+            {plan.warnings.length > 0 && (
+              <div className="space-y-2">
+                {plan.warnings.map((w, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200"
+                  >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                    <span>{w}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Primary CTA */}
+            <button
+              type="button"
+              onClick={onStart}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-fuchsia-400 px-5 py-3.5 text-sm font-bold text-zinc-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110 active:scale-[0.99]"
+            >
+              <Cpu className="h-4 w-4" />
+              Start Local Optimization
+              <ArrowRight className="h-4 w-4" />
+            </button>
+
+            <p className="text-center text-[11px] text-zinc-500">
+              Runs 100% inside your browser tab · Keep this tab open until complete.
+            </p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

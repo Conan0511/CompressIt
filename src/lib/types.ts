@@ -1,0 +1,119 @@
+export type OptimizationPresetId =
+  | 'tiktok-smart'
+  | 'tiktok-antilag'
+  | 'tiktok-4k'
+  | 'general-compact'
+  | 'custom';
+
+export type ContainerPatchMode =
+  | 'silent-tail'
+  | 'oqm-reference'
+  | 'fps-itsscale'
+  | 'mpegts-720p60'
+  | 'none';
+
+export type VideoCodecChoice = 'auto' | 'avc' | 'hevc';
+
+export type ResolutionCap = 'source' | '2160' | '1080' | '720';
+
+export type FpsCap = 'source' | '60' | '30';
+
+export type AudioBitrateChoice = 128 | 192 | 256;
+
+export interface HardwareCapabilities {
+  webCodecs: boolean;
+  avcHardware: boolean;
+  hevcHardware: boolean;
+}
+
+export interface VideoMetadata {
+  name: string;
+  size: number;
+  mimeType: string;
+  duration: number; // seconds
+  width: number;
+  height: number;
+  fps: number | null;
+  videoBitrate: number | null; // bps
+  containerBitrate: number | null; // bps
+  videoCodec: string | null;
+  audioCodec: string | null;
+  audioChannels: number | null;
+  audioSampleRate: number | null;
+  hasAudio: boolean;
+  isHdr: boolean;
+  colorTransfer: string | null;
+  colorPrimaries: string | null;
+  formatName: string | null;
+}
+
+export interface CompressSettings {
+  preset: OptimizationPresetId;
+  reencode: boolean;
+  skipIfAlreadyOptimal: boolean;
+  keepSmallerOriginal: boolean;
+  resolutionCap: ResolutionCap;
+  fpsCap: FpsCap;
+  codec: VideoCodecChoice;
+  /** Target video bitrate in Mbps when bitrateMode is 'manual' */
+  manualBitrateMbps: number;
+  /** Target total file size in MB when bitrateMode is 'target-size' */
+  targetSizeMb: number;
+  bitrateMode: 'smart' | 'vbv-7m' | 'manual' | 'target-size';
+  audioBitrateKbps: AudioBitrateChoice;
+  forceHdrTonemap: boolean;
+  preferFfmpeg: boolean;
+  patchMode: ContainerPatchMode;
+}
+
+export interface PlanStep {
+  id: string;
+  label: string;
+  detail: string;
+  engine: 'webcodecs' | 'ffmpeg' | 'mp4-patch' | 'skip';
+}
+
+export interface PipelinePlan {
+  willReencode: boolean;
+  skipReason: string | null;
+  primaryEngine: 'webcodecs' | 'ffmpeg' | 'none';
+  resolvedCodec: 'avc' | 'hevc' | 'copy';
+  targetWidth: number;
+  targetHeight: number;
+  willDownscale: boolean;
+  willTonemapHdr: boolean;
+  targetVideoBitrateBps: number | null;
+  estimatedOutputBytes: number;
+  warnings: string[];
+  steps: PlanStep[];
+}
+
+export interface ProgressUpdate {
+  stage: 'probing' | 'encoding' | 'fallback' | 'patching' | 'verifying' | 'done';
+  message: string;
+  progress: number; // 0 to 100
+  detail?: string;
+}
+
+export interface VerificationCheck {
+  name: string;
+  ok: boolean;
+  warn?: boolean;
+  detail: string;
+}
+
+export interface ProcessResult {
+  blob: Blob;
+  filename: string;
+  originalMeta: VideoMetadata;
+  outputMeta: VideoMetadata | null;
+  elapsedMs: number;
+  engineUsed: 'webcodecs' | 'ffmpeg' | 'passthrough';
+  codecUsed: string;
+  keptOriginalVideo: boolean;
+  patchApplied: string[];
+  patchNotes: string[];
+  checks: VerificationCheck[];
+  sizeDeltaBytes: number;
+  sizeDeltaPercent: number;
+}

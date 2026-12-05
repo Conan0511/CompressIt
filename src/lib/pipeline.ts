@@ -1,0 +1,374 @@
+import {
+  applyFpsItsscalePatch,
+  applyMpegTs720p60Remux,
+  encodeWithFfmpeg,
+  normalizeAudioForSilentTail,
+} from './ffmpegEngine';
+import { DEFAULT_PATCH, OqmError, patchVideo } from './patcher/oqmPatch';
+import { silentTail } from './patcher/silentTail';
+import { buildPipelinePlan, formatBytes, isMp4File } from './planner';
+import { probeVideoFile } from './probe';
+import type {
+  CompressSettings,
+  HardwareCapabilities,
+  ProcessResult,
+  ProgressUpdate,
+  VerificationCheck,
+  VideoMetadata,
+} from './types';
+import { encodeWithWebCodecs } from './webcodecsEngine';
+
+function stripExtension(filename: string): string {
+  return filename.replace(/\.[^/.]+$/, '') || 'video';
+}
+
+function getExtension(filename: string): string {
+  const match = filename.match(/\.([^/.]+)$/);
+  return match ? match[1].toLowerCase() : 'mp4';
+}
+
+function buildOutputFilename(originalName: string, settings: CompressSettings): string {
+  const base = stripExtension(originalName);
+  if (settings.patchMode === 'silent-tail' || settings.patchMode === 'oqm-reference') {
+    return `${base}_compressit_tiktok.mp4`;
+  }
+  if (settings.patchMode === 'fps-itsscale') {
+    return `${base}_compressit_fps.mp4`;
+  }
+  if (settings.patchMode === 'mpegts-720p60') {
+    return `${base}_compressit_720p60.mp4`;
+  }
+  return `${base}_compressit.mp4`;
+}
+
+export async function runCompressionPipeline(params: {
+  file: File;
+  meta: VideoMetadata;
+  settings: CompressSettings;
+  capabilities: HardwareCapabilities;
+  signal?: AbortSignal;
+  onProgress?: (update: ProgressUpdate) => void;
+}): Promise<ProcessResult> {
+  const { file, meta, settings, capabilities, signal, onProgress } = params;
+  const startedAt = performance.now();
+  const plan = buildPipelinePlan(meta, settings, capabilities);
+
+  let workingBlob: Blob = file;
+  let engineUsed: 'webcodecs' | 'ffmpeg' | 'passthrough' = 'passthrough';
+  let codecUsed = meta.videoCodec ?? 'original';
+  let keptOriginalVideo = !plan.willReencode;
+  const extraNotes: string[] = [];
+  const checks: VerificationCheck[] = [];
+
+  // Stage 1: Optional Re-Encode / Optimization
+  if (plan.willReencode && plan.targetVideoBitrateBps) {
+    const isMp4 = isMp4File(file.name, file.type);
+
+    if (plan.primaryEngine === 'webcodecs' && plan.resolvedCodec !== 'copy') {
+      onProgress?.({
+        stage: 'encoding',
+        progress: 8,
+        message: `Optimizing locally via WebCodecs (${plan.resolvedCodec.toUpperCase()})…`,
+        detail: `${plan.targetWidth}×${plan.targetHeight} · target ${(plan.targetVideoBitrateBps / 1_000_000).toFixed(2)} Mbps`,
+      });
+
+      try {
+        const encoded = await encodeWithWebCodecs({
+          file,
+          codec: plan.resolvedCodec,
+          targetWidth: plan.targetWidth,
+          targetHeight: plan.targetHeight,
+          targetVideoBitrateBps: plan.targetVideoBitrateBps,
+          fpsCap: settings.fpsCap,
+          sourceFps: meta.fps,
+          audioBitrateKbps: settings.audioBitrateKbps,
+          hasAudio: meta.hasAudio,
+          forceTranscodeAudio: settings.patchMode === 'silent-tail',
+          signal,
+          onProgress: (fraction) => {
+            onProgress?.({
+              stage: 'encoding',
+              progress: Math.round(8 + fraction * 66),
+              message: `Hardware encoding (${plan.resolvedCodec.toUpperCase()})… ${Math.round(fraction * 100)}%`,
+            });
+          },
+        });
+
+        workingBlob = encoded.blob;
+        engineUsed = 'webcodecs';
+        codecUsed = encoded.codecUsed.toUpperCase();
+        keptOriginalVideo = false;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') throw err;
+
+        // Automatic fallback to FFmpeg.wasm software compatibility encoder
+        const reason = err instanceof Error ? err.message : 'Hardware encoder failed';
+        extraNotes.push(`WebCodecs fallback triggered: ${reason}`);
+        onProgress?.({
+          stage: 'fallback',
+          progress: 12,
+          message: 'Hardware encoder unavailable · switching to FFmpeg.wasm compatibility encoder…',
+          detail: reason,
+        });
+
+        workingBlob = await encodeWithFfmpeg({
+          file,
+          inputExt: getExtension(file.name),
+          targetWidth: plan.targetWidth,
+          targetHeight: plan.targetHeight,
+          downscale: plan.willDownscale,
+          fpsCap: settings.fpsCap,
+          sourceFps: meta.fps,
+          mode:
+            settings.bitrateMode === 'smart'
+              ? 'compat-crf'
+              : settings.bitrateMode === 'vbv-7m'
+                ? 'vbv-7m'
+                : 'target-bitrate',
+          targetVideoBitrateBps: plan.targetVideoBitrateBps,
+          audioBitrateKbps: settings.audioBitrateKbps,
+          hasAudio: meta.hasAudio,
+          tonemapHdr: plan.willTonemapHdr,
+          isHdrSource: meta.isHdr,
+          colorPrimaries: meta.colorPrimaries,
+          signal,
+          onStatus: (message) =>
+            onProgress?.({ stage: 'fallback', progress: 18, message }),
+          onProgress: (fraction) => {
+            onProgress?.({
+              stage: 'fallback',
+              progress: Math.round(18 + fraction * 56),
+              message: `FFmpeg.wasm encoding (H.264)… ${Math.round(fraction * 100)}%`,
+            });
+          },
+        });
+        engineUsed = 'ffmpeg';
+        codecUsed = 'H.264 (libx264)';
+        keptOriginalVideo = false;
+      }
+    } else {
+      onProgress?.({
+        stage: 'encoding',
+        progress: 10,
+        message: plan.willTonemapHdr
+          ? 'Preparing Anti-Lag SDR + HDR tonemap via FFmpeg.wasm…'
+          : 'Preparing FFmpeg.wasm H.264 encoder…',
+      });
+
+      workingBlob = await encodeWithFfmpeg({
+        file,
+        inputExt: getExtension(file.name),
+        targetWidth: plan.targetWidth,
+        targetHeight: plan.targetHeight,
+        downscale: plan.willDownscale,
+        fpsCap: settings.fpsCap,
+        sourceFps: meta.fps,
+        mode:
+          settings.bitrateMode === 'vbv-7m'
+            ? 'vbv-7m'
+            : settings.bitrateMode === 'smart'
+              ? 'compat-crf'
+              : 'target-bitrate',
+        targetVideoBitrateBps: plan.targetVideoBitrateBps,
+        audioBitrateKbps: settings.audioBitrateKbps,
+        hasAudio: meta.hasAudio,
+        tonemapHdr: plan.willTonemapHdr,
+        isHdrSource: meta.isHdr,
+        colorPrimaries: meta.colorPrimaries,
+        signal,
+        onStatus: (message) =>
+          onProgress?.({ stage: 'encoding', progress: 15, message }),
+        onProgress: (fraction) => {
+          onProgress?.({
+            stage: 'encoding',
+            progress: Math.round(15 + fraction * 60),
+            message: `FFmpeg.wasm encoding… ${Math.round(fraction * 100)}%`,
+          });
+        },
+      });
+      engineUsed = 'ffmpeg';
+      codecUsed = 'H.264 (libx264)';
+      keptOriginalVideo = false;
+    }
+
+    // Post-encode size guard: never bloat an already-smaller MP4 when no resize/HDR conversion was required
+    if (
+      settings.keepSmallerOriginal &&
+      isMp4 &&
+      !plan.willDownscale &&
+      !plan.willTonemapHdr &&
+      workingBlob.size >= file.size
+    ) {
+      extraNotes.push(
+        `Original MP4 (${formatBytes(file.size)}) was already smaller than the re-encode (${formatBytes(workingBlob.size)}); kept the original stream.`,
+      );
+      checks.push({
+        name: 'Size guard',
+        ok: true,
+        detail: 'Kept smaller original MP4 stream instead of larger re-encode',
+      });
+      workingBlob = file;
+      engineUsed = 'passthrough';
+      codecUsed = meta.videoCodec ?? 'original';
+      keptOriginalVideo = true;
+    }
+  } else {
+    onProgress?.({
+      stage: 'encoding',
+      progress: 40,
+      message: 'Skipping video re-encode — keeping original video packets…',
+      detail: plan.skipReason ?? undefined,
+    });
+    if (plan.skipReason) {
+      extraNotes.push(plan.skipReason);
+    }
+    checks.push({
+      name: 'Lossless video preservation',
+      ok: true,
+      detail: 'Original video frames copied untouched with zero generational loss',
+    });
+  }
+
+  if (signal?.aborted) {
+    throw new DOMException('Processing cancelled.', 'AbortError');
+  }
+
+  // Stage 2: Optional Container / Upload Method Patching
+  let patchApplied: string[] = [];
+
+  if (settings.patchMode === 'silent-tail') {
+    onProgress?.({
+      stage: 'patching',
+      progress: 80,
+      message: 'Applying lossless Silent-Tail MP4 container patch…',
+    });
+
+    try {
+      const patched = await silentTail(workingBlob);
+      workingBlob = patched.blob;
+      patchApplied = patched.applied;
+      extraNotes.push(...patched.notes);
+      checks.push(...patched.checks);
+    } catch (err) {
+      // Automatic rescue: normalize audio to AAC-LC 48kHz stereo while copying video losslessly
+      if (err instanceof OqmError && meta.hasAudio) {
+        onProgress?.({
+          stage: 'patching',
+          progress: 84,
+          message: 'Normalizing audio to AAC-LC stereo for Silent-Tail patch…',
+          detail: err.message,
+        });
+        const normalized = await normalizeAudioForSilentTail(
+          workingBlob,
+          settings.audioBitrateKbps,
+          (msg) => onProgress?.({ stage: 'patching', progress: 86, message: msg }),
+        );
+        const patched = await silentTail(normalized);
+        workingBlob = patched.blob;
+        patchApplied = [...patched.applied, 'audio-aac-lc-normalized'];
+        extraNotes.push(
+          'Audio track normalized to AAC-LC 48 kHz stereo (video stream copied losslessly) so Silent-Tail could be applied.',
+          ...patched.notes,
+        );
+        checks.push(...patched.checks);
+      } else {
+        throw err;
+      }
+    }
+  } else if (settings.patchMode === 'oqm-reference') {
+    onProgress?.({
+      stage: 'patching',
+      progress: 82,
+      message: 'Applying lossless OQM Reference MP4 container patch…',
+    });
+    const patched = await patchVideo(workingBlob, DEFAULT_PATCH);
+    workingBlob = patched.blob;
+    patchApplied = patched.applied;
+    extraNotes.push(...patched.notes);
+    checks.push(...patched.checks);
+  } else if (settings.patchMode === 'fps-itsscale') {
+    onProgress?.({
+      stage: 'patching',
+      progress: 82,
+      message: 'Applying FPS timing patch (-itsscale 2)…',
+    });
+    workingBlob = await applyFpsItsscalePatch(workingBlob, (msg) =>
+      onProgress?.({ stage: 'patching', progress: 85, message: msg }),
+    );
+    patchApplied = ['fps-itsscale-2'];
+    checks.push({
+      name: 'FPS timing patch',
+      ok: true,
+      detail: 'Container timestamps scaled with -itsscale 2 (stream copy)',
+    });
+  } else if (settings.patchMode === 'mpegts-720p60') {
+    onProgress?.({
+      stage: 'patching',
+      progress: 82,
+      message: 'Remuxing into MPEG-TS container (.mp4 extension)…',
+    });
+    workingBlob = await applyMpegTs720p60Remux(workingBlob, (msg) =>
+      onProgress?.({ stage: 'patching', progress: 85, message: msg }),
+    );
+    patchApplied = ['mpegts-720p60'];
+    checks.push({
+      name: 'MPEG-TS container remux',
+      ok: true,
+      detail: 'Video copied with AAC audio inside MPEG-TS stream',
+    });
+  }
+
+  // Stage 3: Verify & Probe Output
+  onProgress?.({
+    stage: 'verifying',
+    progress: 94,
+    message: 'Verifying output integrity and reading final metrics…',
+  });
+
+  const filename = buildOutputFilename(file.name, settings);
+  let outputMeta: VideoMetadata | null = null;
+  try {
+    outputMeta = await probeVideoFile(workingBlob, filename);
+    checks.push({
+      name: 'Output container readable',
+      ok: outputMeta.width > 0 && outputMeta.height > 0,
+      detail: `${outputMeta.width}×${outputMeta.height}${outputMeta.fps ? ` · ${outputMeta.fps} fps` : ''}${outputMeta.videoCodec ? ` · ${outputMeta.videoCodec.toUpperCase()}` : ''}`,
+    });
+  } catch {
+    // MPEG-TS or exotic containers may not probe in Mediabunny/HTML5
+    checks.push({
+      name: 'Output file built',
+      ok: workingBlob.size > 0,
+      warn: settings.patchMode === 'mpegts-720p60',
+      detail:
+        settings.patchMode === 'mpegts-720p60'
+          ? 'MPEG-TS container ready for upload (browser preview may not play .ts-in-.mp4)'
+          : `${formatBytes(workingBlob.size)} generated`,
+    });
+  }
+
+  const sizeDeltaBytes = workingBlob.size - file.size;
+  const sizeDeltaPercent = file.size > 0 ? (sizeDeltaBytes / file.size) * 100 : 0;
+
+  onProgress?.({
+    stage: 'done',
+    progress: 100,
+    message: 'Your optimized video is ready.',
+  });
+
+  return {
+    blob: workingBlob,
+    filename,
+    originalMeta: meta,
+    outputMeta,
+    elapsedMs: Math.round(performance.now() - startedAt),
+    engineUsed,
+    codecUsed,
+    keptOriginalVideo,
+    patchApplied,
+    patchNotes: extraNotes,
+    checks,
+    sizeDeltaBytes,
+    sizeDeltaPercent,
+  };
+}
