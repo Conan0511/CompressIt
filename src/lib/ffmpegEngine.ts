@@ -235,7 +235,7 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
 
     args.push(
       '-metadata',
-      'comment=Optimized by CompressIt',
+      'comment=Enhanced by QualityMax',
       '-movflags',
       '+faststart',
       outName,

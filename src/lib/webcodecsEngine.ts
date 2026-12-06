@@ -87,7 +87,7 @@ async function runSingleWebCodecsPass(
       video: videoOptions,
       audio: audioOptions,
       tags: {
-        comment: 'Optimized by CompressIt',
+        comment: 'Enhanced by QualityMax',
       },
       showWarnings: false,
     });

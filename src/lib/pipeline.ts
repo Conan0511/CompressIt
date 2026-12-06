@@ -25,15 +25,15 @@ function getExtension(filename: string): string {
 function buildOutputFilename(originalName: string, settings: CompressSettings): string {
   const base = stripExtension(originalName);
   if (settings.patchMode === 'silent-tail' || settings.patchMode === 'oqm-reference') {
-    return `${base}_compressit_tiktok.mp4`;
+    return `${base}_qualitymax_tiktok.mp4`;
   }
   if (settings.patchMode === 'fps-itsscale') {
-    return `${base}_compressit_fps.mp4`;
+    return `${base}_qualitymax_fps.mp4`;
   }
   if (settings.patchMode === 'mpegts-720p60') {
-    return `${base}_compressit_720p60.mp4`;
+    return `${base}_qualitymax_720p60.mp4`;
   }
-  return `${base}_compressit.mp4`;
+  return `${base}_qualitymax.mp4`;
 }
 
 export async function runCompressionPipeline(params: {

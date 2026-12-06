@@ -217,7 +217,7 @@ export default function App() {
                 introFinished ? 'translate-x-0 opacity-100' : '-translate-x-1 opacity-0'
               }`}
             >
-              CompressIt
+              Quality<span className="text-cyan-400">Max</span>
             </span>
           </button>
 

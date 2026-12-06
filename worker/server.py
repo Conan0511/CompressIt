@@ -36,7 +36,7 @@ APP_VERSION = "2.0.0"
 MAX_UPLOAD_BYTES = int(os.environ.get("COMPRESSIT_MAX_UPLOAD_MB", "400")) * 1024 * 1024
 JOB_TTL_SECONDS = 1800  # Auto-expire abandoned jobs after 30 minutes
 
-app = FastAPI(title="CompressIt Cloud Worker", version=APP_VERSION)
+app = FastAPI(title="QualityMax Cloud Worker", version=APP_VERSION)
 
 app.add_middleware(
     CORSMiddleware,
@@ -420,7 +420,7 @@ def _build_ffmpeg_command(
 
     cmd += [
         "-metadata",
-        "comment=Optimized by CompressIt Cloud",
+        "comment=Enhanced by QualityMax Cloud",
         "-movflags",
         "+faststart",
         str(out_path),

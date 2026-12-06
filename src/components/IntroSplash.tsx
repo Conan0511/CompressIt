@@ -159,7 +159,7 @@ export function IntroSplash({ targetLogoRef, onComplete }: IntroSplashProps) {
             transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
-          CompressIt
+          Quality<span className="text-cyan-400">Max</span>
         </span>
         <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-[10px] tracking-widest text-cyan-200/90 uppercase">
           <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" />

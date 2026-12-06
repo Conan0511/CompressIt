@@ -1,8 +1,8 @@
-# CompressIt
+# QualityMax
 
-**100% client-side video compressor & TikTok quality optimizer** powered by hardware **WebCodecs** ([Mediabunny](https://github.com/Vanilagy/mediabunny)), **FFmpeg.wasm**, automatic **HDR → BT.709 tonemapping**, and lossless **MP4 container patching**.
+**Free TikTok 1080p60 HD video enhancer, 60 FPS booster, and optimizer** powered by **GPU WebCodecs** ([Mediabunny](https://github.com/Vanilagy/mediabunny)), **FFmpeg.wasm**, optional **Free Cloud GPU (Google Colab T4 / Modal.com)**, automatic **HDR → BT.709 tonemapping**, and lossless **Silent-Tail MP4 container patching**.
 
-Everything runs locally in your browser tab — zero server uploads, zero daily quotas, and full visibility into every encoding & container parameter before you click Start.
+Runs 100% locally in your browser by default — or connect a free Google Colab NVIDIA T4 GPU for fast NVENC + HD Clarity Enhance renders.
 
 ---
 

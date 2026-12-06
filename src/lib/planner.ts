@@ -456,7 +456,7 @@ export function buildPipelinePlan(
 
   if (effectiveReencode && !caps.webCodecs && !settings.preferFfmpeg && !willBoostFps) {
     warnings.push(
-      'Hardware WebCodecs is unavailable in this browser. CompressIt will automatically use FFmpeg.wasm software encoding.',
+      'Hardware WebCodecs is unavailable in this browser. QualityMax will automatically use FFmpeg.wasm software encoding.',
     );
   }
 
