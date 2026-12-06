@@ -1,10 +1,3 @@
-import { encodeWithCloudWorker } from './cloudEngine';
-import {
-  applyFpsItsscalePatch,
-  applyMpegTs720p60Remux,
-  encodeWithFfmpeg,
-  normalizeAudioForSilentTail,
-} from './ffmpegEngine';
 import { DEFAULT_PATCH, OqmError, patchVideo } from './patcher/oqmPatch';
 import { silentTail } from './patcher/silentTail';
 import { buildPipelinePlan, formatBytes, isMp4File } from './planner';
@@ -19,7 +12,6 @@ import type {
   VerificationCheck,
   VideoMetadata,
 } from './types';
-import { encodeWithWebCodecs } from './webcodecsEngine';
 
 function stripExtension(filename: string): string {
   return filename.replace(/\.[^/.]+$/, '') || 'video';
@@ -67,12 +59,28 @@ export async function runCompressionPipeline(params: {
   const startedAt = performance.now();
   const plan = buildPipelinePlan(meta, settings, capabilities, executionTarget, cloudHealth);
 
+  // Stream-copy stereo AAC audio when already standard 44.1/48 kHz (faster & lossless)
+  const canCopyAudio =
+    meta.hasAudio &&
+    /aac/i.test(meta.audioCodec ?? '') &&
+    meta.audioChannels === 2 &&
+    (meta.audioSampleRate === 48_000 || meta.audioSampleRate === 44_100);
+
   let workingBlob: Blob = file;
   let engineUsed: 'webcodecs' | 'ffmpeg' | 'cloud' | 'passthrough' = 'passthrough';
   let codecUsed = meta.videoCodec ?? 'original';
   let keptOriginalVideo = !plan.willReencode;
   const extraNotes: string[] = [];
   const checks: VerificationCheck[] = [];
+
+  const encodeMode =
+    settings.bitrateMode === 'ultra-crf'
+      ? 'ultra-crf'
+      : settings.bitrateMode === 'vbv-7m'
+        ? 'vbv-7m'
+        : settings.bitrateMode === 'smart'
+          ? 'compat-crf'
+          : 'target-bitrate';
 
   // Stage 1: Optional Re-Encode / Optimization
   if (plan.willReencode && plan.targetVideoBitrateBps) {
@@ -82,7 +90,7 @@ export async function runCompressionPipeline(params: {
       let lastCloudPercent = 5;
       let lastCloudMessage = `Connecting to Cloud GPU (${cloudHealth.gpuName})…`;
       let lastCloudDetail: string | undefined =
-        '4 MB resilient chunks · temp files auto-delete right after download';
+        '3× parallel 8 MB chunks · temp files auto-delete after download';
 
       onProgress?.({
         stage: 'encoding',
@@ -91,6 +99,7 @@ export async function runCompressionPipeline(params: {
         detail: lastCloudDetail,
       });
 
+      const { encodeWithCloudWorker } = await import('./cloudEngine');
       const cloudOut = await encodeWithCloudWorker({
         workerUrl: cloudHealth.url,
         file,
@@ -102,17 +111,11 @@ export async function runCompressionPipeline(params: {
         fpsCap: settings.fpsCap,
         fpsBoost: plan.willBoostFps ? settings.fpsBoost : 'off',
         sourceFps: meta.fps,
-        mode:
-          settings.bitrateMode === 'ultra-crf'
-            ? 'ultra-crf'
-            : settings.bitrateMode === 'vbv-7m'
-              ? 'vbv-7m'
-              : settings.bitrateMode === 'smart'
-                ? 'compat-crf'
-                : 'target-bitrate',
+        mode: encodeMode,
         targetVideoBitrateBps: plan.targetVideoBitrateBps,
         audioBitrateKbps: settings.audioBitrateKbps,
         hasAudio: meta.hasAudio,
+        canCopyAudio,
         enhanceQuality: plan.willEnhance,
         tonemapHdr: plan.willTonemapHdr,
         isHdrSource: meta.isHdr,
@@ -143,7 +146,9 @@ export async function runCompressionPipeline(params: {
       engineUsed = 'cloud';
       codecUsed = cloudOut.codecHeader;
       keptOriginalVideo = false;
-      extraNotes.push(`Processed remotely on ${cloudOut.engineHeader} (${cloudOut.codecHeader}); temporary worker files deleted.`);
+      extraNotes.push(
+        `Processed on ${cloudOut.engineHeader} (${cloudOut.codecHeader}); temporary worker files deleted.`,
+      );
     } else if (plan.primaryEngine === 'webcodecs' && plan.resolvedCodec !== 'copy') {
       onProgress?.({
         stage: 'encoding',
@@ -153,6 +158,7 @@ export async function runCompressionPipeline(params: {
       });
 
       try {
+        const { encodeWithWebCodecs } = await import('./webcodecsEngine');
         const encoded = await encodeWithWebCodecs({
           file,
           codec: plan.resolvedCodec,
@@ -164,7 +170,7 @@ export async function runCompressionPipeline(params: {
           sourceFps: meta.fps,
           audioBitrateKbps: settings.audioBitrateKbps,
           hasAudio: meta.hasAudio,
-          forceTranscodeAudio: settings.patchMode === 'silent-tail',
+          forceTranscodeAudio: settings.patchMode === 'silent-tail' && !canCopyAudio,
           signal,
           onProgress: (fraction) => {
             onProgress?.({
@@ -182,16 +188,16 @@ export async function runCompressionPipeline(params: {
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') throw err;
 
-        // Automatic fallback to FFmpeg.wasm software compatibility encoder
         const reason = err instanceof Error ? err.message : 'Hardware encoder failed';
         extraNotes.push(`WebCodecs fallback triggered: ${reason}`);
         onProgress?.({
           stage: 'fallback',
           progress: 12,
-          message: 'Hardware encoder unavailable · switching to FFmpeg.wasm compatibility encoder…',
+          message: 'Switching to FFmpeg.wasm compatibility encoder…',
           detail: reason,
         });
 
+        const { encodeWithFfmpeg } = await import('./ffmpegEngine');
         workingBlob = await encodeWithFfmpeg({
           file,
           inputExt: getExtension(file.name),
@@ -201,17 +207,11 @@ export async function runCompressionPipeline(params: {
           fpsCap: settings.fpsCap,
           fpsBoost: plan.willBoostFps ? settings.fpsBoost : 'off',
           sourceFps: meta.fps,
-          mode:
-            settings.bitrateMode === 'ultra-crf'
-              ? 'ultra-crf'
-              : settings.bitrateMode === 'smart'
-                ? 'compat-crf'
-                : settings.bitrateMode === 'vbv-7m'
-                  ? 'vbv-7m'
-                  : 'target-bitrate',
+          mode: encodeMode,
           targetVideoBitrateBps: plan.targetVideoBitrateBps,
           audioBitrateKbps: settings.audioBitrateKbps,
           hasAudio: meta.hasAudio,
+          canCopyAudio,
           enhanceQuality: plan.willEnhance,
           tonemapHdr: plan.willTonemapHdr,
           isHdrSource: meta.isHdr,
@@ -235,13 +235,16 @@ export async function runCompressionPipeline(params: {
       onProgress?.({
         stage: 'encoding',
         progress: 10,
-        message: plan.willBoostFps
-          ? 'Preparing 60 FPS conversion via FFmpeg.wasm…'
-          : plan.willTonemapHdr
-            ? 'Preparing Anti-Lag SDR + HDR tonemap via FFmpeg.wasm…'
-            : 'Preparing FFmpeg.wasm H.264 encoder…',
+        message: plan.willEnhance
+          ? 'Enhancing clarity via FFmpeg.wasm…'
+          : plan.willBoostFps
+            ? 'Preparing 60 FPS conversion via FFmpeg.wasm…'
+            : plan.willTonemapHdr
+              ? 'Preparing Anti-Lag SDR + HDR tonemap via FFmpeg.wasm…'
+              : 'Preparing FFmpeg.wasm H.264 encoder…',
       });
 
+      const { encodeWithFfmpeg } = await import('./ffmpegEngine');
       workingBlob = await encodeWithFfmpeg({
         file,
         inputExt: getExtension(file.name),
@@ -251,17 +254,11 @@ export async function runCompressionPipeline(params: {
         fpsCap: settings.fpsCap,
         fpsBoost: plan.willBoostFps ? settings.fpsBoost : 'off',
         sourceFps: meta.fps,
-        mode:
-          settings.bitrateMode === 'ultra-crf'
-            ? 'ultra-crf'
-            : settings.bitrateMode === 'vbv-7m'
-              ? 'vbv-7m'
-              : settings.bitrateMode === 'smart'
-                ? 'compat-crf'
-                : 'target-bitrate',
+        mode: encodeMode,
         targetVideoBitrateBps: plan.targetVideoBitrateBps,
         audioBitrateKbps: settings.audioBitrateKbps,
         hasAudio: meta.hasAudio,
+        canCopyAudio,
         enhanceQuality: plan.willEnhance,
         tonemapHdr: plan.willTonemapHdr,
         isHdrSource: meta.isHdr,
@@ -333,7 +330,7 @@ export async function runCompressionPipeline(params: {
   if (settings.patchMode === 'silent-tail') {
     onProgress?.({
       stage: 'patching',
-      progress: 80,
+      progress: 82,
       message: 'Applying lossless Silent-Tail MP4 container patch…',
     });
 
@@ -344,18 +341,18 @@ export async function runCompressionPipeline(params: {
       extraNotes.push(...patched.notes);
       checks.push(...patched.checks);
     } catch (err) {
-      // Automatic rescue: normalize audio to AAC-LC 48kHz stereo while copying video losslessly
       if (err instanceof OqmError && meta.hasAudio) {
         onProgress?.({
           stage: 'patching',
-          progress: 84,
+          progress: 85,
           message: 'Normalizing audio to AAC-LC stereo for Silent-Tail patch…',
           detail: err.message,
         });
+        const { normalizeAudioForSilentTail } = await import('./ffmpegEngine');
         const normalized = await normalizeAudioForSilentTail(
           workingBlob,
           settings.audioBitrateKbps,
-          (msg) => onProgress?.({ stage: 'patching', progress: 86, message: msg }),
+          (msg) => onProgress?.({ stage: 'patching', progress: 87, message: msg }),
         );
         const patched = await silentTail(normalized);
         workingBlob = patched.blob;
@@ -386,6 +383,7 @@ export async function runCompressionPipeline(params: {
       progress: 82,
       message: 'Applying FPS timing patch (-itsscale 2)…',
     });
+    const { applyFpsItsscalePatch } = await import('./ffmpegEngine');
     workingBlob = await applyFpsItsscalePatch(workingBlob, (msg) =>
       onProgress?.({ stage: 'patching', progress: 85, message: msg }),
     );
@@ -401,6 +399,7 @@ export async function runCompressionPipeline(params: {
       progress: 82,
       message: 'Remuxing into MPEG-TS container (.mp4 extension)…',
     });
+    const { applyMpegTs720p60Remux } = await import('./ffmpegEngine');
     workingBlob = await applyMpegTs720p60Remux(workingBlob, (msg) =>
       onProgress?.({ stage: 'patching', progress: 85, message: msg }),
     );
@@ -416,7 +415,7 @@ export async function runCompressionPipeline(params: {
   onProgress?.({
     stage: 'verifying',
     progress: 94,
-    message: 'Verifying output integrity and reading final metrics…',
+    message: 'Verifying output integrity…',
   });
 
   const filename = buildOutputFilename(file.name, settings);
@@ -429,14 +428,13 @@ export async function runCompressionPipeline(params: {
       detail: `${outputMeta.width}×${outputMeta.height}${outputMeta.fps ? ` · ${outputMeta.fps} fps` : ''}${outputMeta.videoCodec ? ` · ${outputMeta.videoCodec.toUpperCase()}` : ''}`,
     });
   } catch {
-    // MPEG-TS or exotic containers may not probe in Mediabunny/HTML5
     checks.push({
       name: 'Output file built',
       ok: workingBlob.size > 0,
       warn: settings.patchMode === 'mpegts-720p60',
       detail:
         settings.patchMode === 'mpegts-720p60'
-          ? 'MPEG-TS container ready for upload (browser preview may not play .ts-in-.mp4)'
+          ? 'MPEG-TS container ready for upload'
           : `${formatBytes(workingBlob.size)} generated`,
     });
   }

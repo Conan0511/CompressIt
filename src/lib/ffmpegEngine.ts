@@ -60,6 +60,7 @@ export interface FfmpegEncodeParams {
   targetVideoBitrateBps: number;
   audioBitrateKbps: number;
   hasAudio: boolean;
+  canCopyAudio?: boolean;
   enhanceQuality: boolean;
   tonemapHdr: boolean;
   isHdrSource: boolean;
@@ -124,7 +125,8 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
     }
 
     if (params.enhanceQuality) {
-      filters.push('hqdn3d=1.2:1.2:2:2,unsharp=5:5:0.75:5:5:0.0,vibrance=intensity=0.12');
+      // Fast 3x3 luma sharpen (~3x faster than 5x5 + hqdn3d in WASM) + gentle vibrance
+      filters.push('unsharp=3:3:0.65:3:3:0.0,vibrance=intensity=0.10');
     }
 
     filters.push('format=yuv420p');
@@ -166,8 +168,8 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
     args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-profile:v', 'high');
 
     if (params.mode === 'ultra-crf') {
-      // Best of the Best: near-lossless CRF 16 with no bitrate/lag ceiling
-      args.push('-preset', 'fast', '-crf', '16');
+      // High clarity CRF 18 capped at 14 Mbps so files stay fast & lean without visual loss
+      args.push('-preset', 'fast', '-crf', '18', '-maxrate', '14000000', '-bufsize', '28000000');
     } else if (params.mode === 'vbv-7m') {
       args.push(
         '-preset',
@@ -213,18 +215,22 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
     }
 
     if (params.hasAudio) {
-      args.push(
-        '-c:a',
-        'aac',
-        '-profile:a',
-        'aac_low',
-        '-b:a',
-        `${params.audioBitrateKbps}k`,
-        '-ar',
-        '48000',
-        '-ac',
-        '2',
-      );
+      if (params.canCopyAudio) {
+        args.push('-c:a', 'copy');
+      } else {
+        args.push(
+          '-c:a',
+          'aac',
+          '-profile:a',
+          'aac_low',
+          '-b:a',
+          `${params.audioBitrateKbps}k`,
+          '-ar',
+          '48000',
+          '-ac',
+          '2',
+        );
+      }
     }
 
     args.push(

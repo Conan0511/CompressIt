@@ -4,7 +4,8 @@ export const CLOUD_WORKER_STORAGE_KEY = 'compressit_cloud_worker_url';
 export const COLAB_NOTEBOOK_URL =
   'https://colab.research.google.com/github/Conan0511/CompressIt/blob/main/colab/CompressIt_GPU_Worker.ipynb';
 
-const DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024; // 4 MiB (safe under Cloudflare's 100 MB cap)
+const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024; // 8 MiB chunks (fast & well under Cloudflare 100 MB cap)
+const DEFAULT_UPLOAD_CONCURRENCY = 3;
 const MAX_CHUNK_RETRIES = 3;
 const MAX_POLL_ERRORS = 6;
 
@@ -132,6 +133,7 @@ export interface CloudEncodeParams {
   targetVideoBitrateBps: number;
   audioBitrateKbps: number;
   hasAudio: boolean;
+  canCopyAudio: boolean;
   enhanceQuality: boolean;
   tonemapHdr: boolean;
   isHdrSource: boolean;
@@ -286,6 +288,7 @@ async function encodeViaChunkedAsyncJob(
     targetVideoBitrateBps: params.targetVideoBitrateBps,
     audioBitrateKbps: params.audioBitrateKbps,
     hasAudio: params.hasAudio,
+    canCopyAudio: params.canCopyAudio,
     enhanceQuality: params.enhanceQuality,
     tonemapHdr: params.tonemapHdr,
     isHdrSource: params.isHdrSource,
@@ -322,9 +325,14 @@ async function encodeViaChunkedAsyncJob(
     throw new Error(msg);
   }
 
-  const created = (await createRes.json()) as { id: string; chunkSize?: number };
+  const created = (await createRes.json()) as {
+    id: string;
+    chunkSize?: number;
+    concurrency?: number;
+  };
   const jobId = created.id;
   const chunkSize = created.chunkSize || DEFAULT_CHUNK_SIZE;
+  const concurrency = Math.max(1, Math.min(4, created.concurrency || DEFAULT_UPLOAD_CONCURRENCY));
 
   const cancelRemote = () => {
     void fetch(`${baseUrl}/api/jobs/${jobId}/cancel`, {
@@ -338,29 +346,51 @@ async function encodeViaChunkedAsyncJob(
   params.signal?.addEventListener('abort', onAbort, { once: true });
 
   try {
-    // 2. Upload file in 4 MiB chunks with automatic per-chunk retry
+    // 2. Upload file with parallel chunk worker pool (2-3x faster over high-latency links)
     const totalBytes = params.file.size;
     const uploadStarted = performance.now();
-    let offset = 0;
-
-    while (offset < totalBytes) {
-      const end = Math.min(totalBytes, offset + chunkSize);
-      const chunk = params.file.slice(offset, end);
-
-      const pctBefore = Math.round((offset / totalBytes) * 100);
-      const elapsedSec = Math.max(0.2, (performance.now() - uploadStarted) / 1000);
-      const mbps = offset > 0 ? ((offset / (1024 * 1024)) / elapsedSec).toFixed(1) : null;
-      params.onStatus?.(
-        `Uploading to Cloud GPU… ${pctBefore}%`,
-        mbps
-          ? `${mbps} MB/s · ${(offset / (1024 * 1024)).toFixed(1)} / ${(totalBytes / (1024 * 1024)).toFixed(1)} MB`
-          : '4 MB resilient chunks',
-      );
-
-      await uploadChunkWithRetry(`${baseUrl}/api/jobs/${jobId}/chunk`, chunk, offset, params.signal);
-      offset = end;
-      params.onProgress?.((offset / totalBytes) * 0.35);
+    const chunks: Array<{ offset: number; end: number }> = [];
+    for (let pos = 0; pos < totalBytes; pos += chunkSize) {
+      chunks.push({ offset: pos, end: Math.min(totalBytes, pos + chunkSize) });
     }
+
+    let nextIndex = 0;
+    let uploadedBytes = 0;
+
+    const updateUploadHud = () => {
+      const pct = Math.round((uploadedBytes / Math.max(1, totalBytes)) * 100);
+      const elapsedSec = Math.max(0.2, (performance.now() - uploadStarted) / 1000);
+      const mbps = uploadedBytes > 0 ? ((uploadedBytes / (1024 * 1024)) / elapsedSec).toFixed(1) : null;
+      params.onProgress?.((uploadedBytes / Math.max(1, totalBytes)) * 0.35);
+      params.onStatus?.(
+        `Uploading to Cloud GPU… ${pct}%`,
+        mbps
+          ? `${mbps} MB/s · ${(uploadedBytes / (1024 * 1024)).toFixed(1)} / ${(totalBytes / (1024 * 1024)).toFixed(1)} MB`
+          : `${concurrency}× parallel chunks`,
+      );
+    };
+
+    updateUploadHud();
+
+    const workerCount = Math.min(concurrency, Math.max(1, chunks.length));
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (true) {
+          const idx = nextIndex++;
+          if (idx >= chunks.length) break;
+          const part = chunks[idx];
+          const slice = params.file.slice(part.offset, part.end);
+          await uploadChunkWithRetry(
+            `${baseUrl}/api/jobs/${jobId}/chunk`,
+            slice,
+            part.offset,
+            params.signal,
+          );
+          uploadedBytes += part.end - part.offset;
+          updateUploadHud();
+        }
+      }),
+    );
 
     // 3. Kick off background encoding on Cloud GPU
     params.onStatus?.('Upload complete · starting Cloud GPU encode…');

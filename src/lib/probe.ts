@@ -151,8 +151,8 @@ export async function probeVideoFile(file: Blob, fileName?: string): Promise<Vid
       videoTrack.getCodec().catch(() => null),
       videoTrack.hasHighDynamicRange().catch(() => false),
       videoTrack.getColorSpace().catch(() => ({}) as VideoColorSpaceInit),
-      videoTrack.computePacketStats(120).catch(() => null),
-      videoTrack.computeFrameRateMetrics({ targetPacketCount: 120 }).catch(() => null),
+      videoTrack.computePacketStats(60).catch(() => null),
+      videoTrack.computeFrameRateMetrics({ targetPacketCount: 60 }).catch(() => null),
     ]);
 
     let audioCodec: string | null = null;
