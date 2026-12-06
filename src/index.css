@@ -315,12 +315,200 @@
     90deg,
     #22d3ee 0%,
     #38bdf8 35%,
-    #a855f7 60%,
+    #e879f9 60%,
     #38bdf8 82%,
     #22d3ee 100%
   );
   background-size: 200% 100%;
   animation: progress-shimmer 2.2s linear infinite;
+}
+
+/* Cute "Maxi" processing studio animations */
+@keyframes mascot-float {
+  0%,
+  100% {
+    transform: translate3d(0px, 0px, 0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translate3d(0px, -11px, 0px) rotate(1.5deg);
+  }
+}
+
+@keyframes mascot-shadow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.48;
+  }
+  50% {
+    transform: scale(0.8);
+    opacity: 0.26;
+  }
+}
+
+@keyframes mascot-blink {
+  0%,
+  44%,
+  48%,
+  100% {
+    transform: scaleY(1);
+  }
+  46% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes mascot-wand {
+  0%,
+  100% {
+    transform: rotate(-14deg);
+  }
+  50% {
+    transform: rotate(18deg);
+  }
+}
+
+@keyframes mascot-antenna {
+  0%,
+  100% {
+    transform: translate3d(0px, 0px, 0px) rotate(-8deg) scale(1);
+  }
+  50% {
+    transform: translate3d(0px, -4px, 0px) rotate(10deg) scale(1.12);
+  }
+}
+
+@keyframes mascot-jump {
+  0% {
+    transform: translate3d(0px, 0px, 0px) scale(1, 1);
+  }
+  20% {
+    transform: translate3d(0px, 6px, 0px) scale(1.12, 0.86);
+  }
+  52% {
+    transform: translate3d(0px, -26px, 0px) scale(0.93, 1.09);
+  }
+  78% {
+    transform: translate3d(0px, 3px, 0px) scale(1.05, 0.95);
+  }
+  100% {
+    transform: translate3d(0px, 0px, 0px) scale(1, 1);
+  }
+}
+
+@keyframes film-conveyor {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+@keyframes sparkle-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, 14px, 0px) scale(0.4) rotate(0deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift-x, 12px), -54px, 0px) scale(1.05) rotate(75deg);
+  }
+}
+
+@keyframes burst-pop {
+  0% {
+    opacity: 1;
+    transform: translate3d(0px, 0px, 0px) scale(0.4) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--bx, 0px), var(--by, -40px), 0px) scale(1.15) rotate(110deg);
+  }
+}
+
+@keyframes bubble-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, 8px, 0px) scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0px, 0px, 0px) scale(1);
+  }
+}
+
+@keyframes beam-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scaleX(0.94);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scaleX(1.06);
+  }
+}
+
+.mascot-float {
+  animation: mascot-float 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.mascot-shadow {
+  animation: mascot-shadow 2.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.mascot-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-blink 3.8s ease-in-out infinite;
+}
+
+.mascot-wand {
+  transform-box: fill-box;
+  transform-origin: 18% 72%;
+  animation: mascot-wand 1.25s ease-in-out infinite;
+}
+
+.mascot-antenna {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-antenna 2.2s ease-in-out infinite;
+}
+
+.mascot-jump {
+  animation: mascot-jump 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.film-conveyor {
+  animation: film-conveyor 9s linear infinite;
+  will-change: transform;
+}
+
+.sparkle-rise {
+  animation: sparkle-rise 2.4s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.burst-pop {
+  animation: burst-pop 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.bubble-pop {
+  animation: bubble-pop 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.beam-breathe {
+  animation: beam-breathe 2.4s ease-in-out infinite;
 }
 
 /* Custom subtle scrollbars */
@@ -345,7 +533,15 @@
   .handle-pulse,
   .shimmer-bar,
   .stage-enter,
-  .check-pop {
+  .check-pop,
+  .mascot-float,
+  .mascot-shadow,
+  .mascot-blink,
+  .mascot-wand,
+  .mascot-antenna,
+  .film-conveyor,
+  .sparkle-rise,
+  .beam-breathe {
     animation: none !important;
   }
   .reveal-item,
