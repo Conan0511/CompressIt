@@ -97,7 +97,7 @@ export function ConfigWorkspace({
     meta.size > 0 ? Math.round(((plan.estimatedOutputBytes - meta.size) / meta.size) * 100) : 0;
 
   return (
-    <div className="grid w-full items-start gap-6 lg:grid-cols-12 lg:gap-8">
+    <div className="grid w-full flex-1 items-start gap-5 lg:min-h-[calc(100vh-128px)] lg:grid-cols-12 lg:gap-7">
       {/* Left Column: Always-Visible Live Source Video Monitor */}
       <div className="lg:sticky lg:top-20 lg:col-span-5">
         <div className="glass-panel overflow-hidden rounded-3xl border border-white/[0.08] p-4 sm:p-5">
@@ -116,7 +116,7 @@ export function ConfigWorkspace({
             <button
               type="button"
               onClick={onChangeVideo}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
             >
               <RefreshCw className="h-3 w-3" />
               Change
@@ -128,11 +128,11 @@ export function ConfigWorkspace({
               src={previewUrl}
               controls
               playsInline
-              className="mx-auto max-h-[540px] w-full object-contain"
+              className="mx-auto max-h-[260px] w-full object-contain sm:max-h-[380px] lg:max-h-[calc(100vh-290px)]"
             />
           </div>
 
-          <div className="mt-3.5 grid grid-cols-4 gap-2 font-mono text-[11px]">
+          <div className="mt-3 grid grid-cols-2 gap-2 font-mono text-[11px] sm:grid-cols-4">
             <div className="rounded-xl border border-white/[0.06] bg-black/35 px-2.5 py-2 text-center">
               <div className="text-white">
                 {meta.width}×{meta.height}

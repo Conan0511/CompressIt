@@ -30,7 +30,7 @@ export function ProcessingView({
   const secs = elapsedSec % 60;
 
   return (
-    <div className="mx-auto w-full max-w-xl">
+    <div className="mx-auto my-auto w-full max-w-xl">
       <div className="glass-panel relative overflow-hidden rounded-3xl border border-white/10 p-8 sm:p-10">
         <div className="shimmer-bar absolute inset-x-0 top-0 h-[2px]" />
 

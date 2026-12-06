@@ -49,9 +49,9 @@ export function ResultView({
   const saved = result.sizeDeltaBytes <= 0;
 
   return (
-    <div className="grid w-full items-start gap-6 lg:grid-cols-12 lg:gap-8">
+    <div className="grid w-full flex-1 items-start gap-5 lg:min-h-[calc(100vh-128px)] lg:grid-cols-12 lg:gap-7">
       {/* Left Column: Large Cinema Comparison Monitor */}
-      <div className="glass-panel space-y-4 rounded-3xl border border-white/[0.08] p-5 lg:col-span-7">
+      <div className="glass-panel flex flex-col space-y-3.5 rounded-3xl border border-white/[0.08] p-4 sm:p-5 lg:col-span-7">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -61,7 +61,7 @@ export function ResultView({
             <button
               type="button"
               onClick={() => setActivePreview('optimized')}
-              className={`rounded-full px-4 py-1 font-medium transition ${
+              className={`min-h-[32px] rounded-full px-3.5 py-1 font-medium transition sm:px-4 ${
                 activePreview === 'optimized'
                   ? 'bg-cyan-400/20 text-cyan-200'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -72,7 +72,7 @@ export function ResultView({
             <button
               type="button"
               onClick={() => setActivePreview('original')}
-              className={`rounded-full px-4 py-1 font-medium transition ${
+              className={`min-h-[32px] rounded-full px-3.5 py-1 font-medium transition sm:px-4 ${
                 activePreview === 'original'
                   ? 'bg-white/10 text-white'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -89,7 +89,7 @@ export function ResultView({
             src={activePreview === 'optimized' ? outputUrl : originalPreviewUrl}
             controls
             playsInline
-            className="mx-auto max-h-[600px] w-full object-contain"
+            className="mx-auto max-h-[300px] w-full object-contain sm:max-h-[440px] lg:max-h-[calc(100vh-230px)]"
           />
         </div>
       </div>

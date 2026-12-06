@@ -196,8 +196,8 @@ export default function App() {
       </div>
 
       {/* Minimal Floating Glass Navbar */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.05] bg-[#06070a]/75 backdrop-blur-xl">
-        <div className="relative mx-auto flex max-w-[1380px] items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
+      <header className="sticky top-0 z-30 border-b border-white/[0.05] bg-[#06070a]/80 backdrop-blur-xl">
+        <div className="relative mx-auto flex w-full items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-10">
           {/* Top-Left Brand Slot (exact landing target of IntroSplash) */}
           <button
             type="button"
@@ -280,12 +280,41 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content */}
+      {/* Main Content — Full-bleed responsive studio canvas */}
       <main
-        className={`mx-auto flex w-full max-w-[1380px] flex-1 flex-col justify-center px-5 py-8 transition-all duration-700 sm:px-8 sm:py-10 ${
+        className={`mx-auto flex w-full flex-1 flex-col px-4 py-5 transition-all duration-700 sm:px-6 sm:py-6 lg:px-10 lg:py-8 ${
           introFinished ? 'app-reveal' : 'opacity-20'
         }`}
       >
+        {/* Mobile Compact Stepper (shown when a video is loaded) */}
+        {stage !== 'select' && (
+          <div className="mb-4 flex items-center justify-center gap-1.5 text-[11px] font-medium md:hidden">
+            {[
+              { num: 1, label: 'Video' },
+              { num: 2, label: 'Optimize' },
+              { num: 3, label: 'Export' },
+            ].map((step, idx) => {
+              const active = stepIndex === step.num;
+              const completed = stepIndex > step.num;
+              return (
+                <div key={step.num} className="flex items-center gap-1.5">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 ${
+                      active
+                        ? 'bg-white/10 font-semibold text-white'
+                        : completed
+                          ? 'text-emerald-300'
+                          : 'text-zinc-500'
+                    }`}
+                  >
+                    {step.label}
+                  </span>
+                  {idx < 2 && <span className="text-zinc-700">/</span>}
+                </div>
+              );
+            })}
+          </div>
+        )}
         {stage === 'select' && (
           <DropZone
             onSelectFile={handleSelectFile}
