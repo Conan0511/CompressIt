@@ -84,10 +84,9 @@ export function CloudWorkerModal({
       onClick={onClose}
     >
       <div
-        className="glass-panel relative w-full max-w-lg rounded-3xl border border-white/15 p-6 shadow-2xl"
+        className="stage-enter relative w-full max-w-lg rounded-3xl border border-white/12 bg-[#0c0e14]/95 p-6 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.95)] backdrop-blur-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-300/80 to-fuchsia-400/80" />
 
         <div className="flex items-center justify-between gap-4">
           <h2 id="cloud-modal-title" className="font-display text-lg font-bold text-white">

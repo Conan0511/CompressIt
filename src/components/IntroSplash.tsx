@@ -124,7 +124,7 @@ export function IntroSplash({
         style={{
           opacity: isFlying ? 0 : 1,
           background:
-            'radial-gradient(circle at 50% 48%, rgba(14, 116, 144, 0.36) 0%, rgba(109, 40, 217, 0.2) 34%, #06070a 74%)',
+            'radial-gradient(circle at 50% 48%, rgba(14, 116, 144, 0.34) 0%, rgba(79, 70, 229, 0.16) 36%, #07080c 74%)',
           transition: 'opacity 760ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       />
