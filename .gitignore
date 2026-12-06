@@ -7,4 +7,7 @@ dist/
 public/ffmpeg/
 coverage/
 *.tsbuildinfo
+__pycache__/
+*.pyc
+
 
