@@ -1,11 +1,9 @@
 import {
   CheckCircle2,
-  Cloud,
   Copy,
   ExternalLink,
   Loader2,
   PlugZap,
-  Server,
   Trash2,
   X,
 } from 'lucide-react';
@@ -73,7 +71,7 @@ export function CloudWorkerModal({
       setCopiedModal(true);
       window.setTimeout(() => setCopiedModal(false), 1800);
     } catch {
-      // ignore clipboard error
+      // ignore
     }
   };
 
@@ -86,87 +84,48 @@ export function CloudWorkerModal({
       onClick={onClose}
     >
       <div
-        className="glass-panel relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-white/15 p-6 shadow-2xl sm:p-7"
+        className="glass-panel relative w-full max-w-lg rounded-3xl border border-white/15 p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-300/80 to-fuchsia-400/80" />
 
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-cyan-200 uppercase">
-              <Cloud className="h-3 w-3" />
-              100% Free Cloud GPU
-            </div>
-            <h2
-              id="cloud-modal-title"
-              className="font-display mt-2 text-xl font-bold text-white"
-            >
-              Connect Free Cloud GPU Worker
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-              Offload heavy 60 FPS, 4K → 1080p, and HDR → SDR encoding to a free NVIDIA T4 GPU.
-              Lossless Silent-Tail patching still runs instantly in your browser.
-            </p>
-          </div>
-
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="cloud-modal-title" className="font-display text-lg font-bold text-white">
+            Cloud GPU Worker
+          </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-full border border-white/10 bg-white/[0.04] p-2 text-zinc-400 transition hover:border-white/25 hover:text-white"
+            className="rounded-full border border-white/10 bg-white/[0.04] p-1.5 text-zinc-400 transition hover:border-white/25 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Step 1: Google Colab Zero-Card Launch */}
-        <div className="mt-5 rounded-2xl border border-cyan-400/25 bg-cyan-400/[0.06] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="font-display text-sm font-semibold text-white">
-                Option 1 · Google Colab Free T4 GPU
-              </div>
-              <div className="mt-0.5 text-[11px] text-cyan-200/80">
-                $0 forever · No credit card required · NVIDIA NVENC
-              </div>
+        {/* Google Colab 1-Click */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-400/25 bg-cyan-400/[0.06] p-4">
+          <div>
+            <div className="font-display text-sm font-semibold text-white">
+              Google Colab · Free T4 GPU
             </div>
-            <a
-              href={COLAB_NOTEBOOK_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-cyan-300 to-sky-300 px-4 py-2 text-xs font-bold text-zinc-950 shadow-md transition hover:brightness-110"
-            >
-              Open in Colab
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
+            <div className="mt-0.5 text-xs text-zinc-400">
+              Run cell → copy <span className="font-mono text-cyan-200">trycloudflare.com</span> URL
+            </div>
           </div>
-          <ol className="mt-3 space-y-1.5 text-xs text-zinc-300">
-            <li>
-              <span className="font-mono text-cyan-300">1.</span> Click{' '}
-              <strong className="text-white">Open in Colab</strong> and make sure{' '}
-              <span className="font-mono text-[11px] text-zinc-200">Runtime → T4 GPU</span> is
-              selected.
-            </li>
-            <li>
-              <span className="font-mono text-cyan-300">2.</span> Press the{' '}
-              <strong className="text-white">▶ Play</strong> button (~15 seconds to start).
-            </li>
-            <li>
-              <span className="font-mono text-cyan-300">3.</span> Copy the printed{' '}
-              <span className="font-mono text-[11px] text-cyan-200">
-                https://...trycloudflare.com
-              </span>{' '}
-              URL and paste it below.
-            </li>
-          </ol>
+          <a
+            href={COLAB_NOTEBOOK_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-cyan-300 to-sky-300 px-4 py-2 text-xs font-bold text-zinc-950 transition hover:brightness-110"
+          >
+            Open in Colab
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
         </div>
 
         {/* Connect Form */}
-        <form onSubmit={handleConnect} className="mt-5 space-y-3">
-          <label className="block text-xs font-semibold text-zinc-200">
-            Cloud Worker URL (Colab, Modal.com, or self-hosted)
-          </label>
+        <form onSubmit={handleConnect} className="mt-4 space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
@@ -196,7 +155,7 @@ export function CloudWorkerModal({
 
           {checkResult && (
             <div
-              className={`rounded-2xl border p-3.5 text-xs ${
+              className={`rounded-2xl border p-3 text-xs ${
                 checkResult.ok
                   ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200'
                   : 'border-red-400/30 bg-red-400/10 text-red-200'
@@ -207,15 +166,15 @@ export function CloudWorkerModal({
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
                     <span>
-                      <strong>Connected:</strong> {checkResult.gpuName}
-                      {checkResult.nvenc ? ' · NVIDIA NVENC' : ' · Native FFmpeg'} ·{' '}
+                      {checkResult.gpuName}
+                      {checkResult.nvenc ? ' · NVENC' : ''} ·{' '}
                       <span className="font-mono">{checkResult.latencyMs}ms</span>
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={handleDisconnect}
-                    className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/30 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:border-red-400/40 hover:text-red-200"
+                    className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/30 px-2.5 py-1 text-[11px] text-zinc-200 hover:border-red-400/40 hover:text-red-200"
                   >
                     <Trash2 className="h-3 w-3" />
                     Disconnect
@@ -228,38 +187,27 @@ export function CloudWorkerModal({
           )}
         </form>
 
-        {/* Option 2: Modal.com $30/mo Free Always-On */}
-        <div className="mt-5 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Server className="h-4 w-4 text-fuchsia-300" />
-              <span className="font-display text-xs font-semibold text-white">
-                Option 2 · Always-On Free GPU (Modal.com · $30/mo Free Credits)
-              </span>
+        {/* Collapsible Modal.com Option */}
+        <details className="mt-4 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-3 text-xs">
+          <summary className="cursor-pointer font-medium text-zinc-400 hover:text-zinc-200">
+            Always-on option: Modal.com ($30/mo free)
+          </summary>
+          <div className="mt-3 space-y-2">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleCopyModal}
+                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[10px] text-zinc-300 hover:text-white"
+              >
+                <Copy className="h-3 w-3" />
+                {copiedModal ? 'Copied' : 'Copy'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleCopyModal}
-              className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-zinc-300 hover:text-white"
-            >
-              <Copy className="h-3 w-3" />
-              {copiedModal ? 'Copied!' : 'Copy'}
-            </button>
+            <pre className="overflow-x-auto rounded-xl border border-white/[0.06] bg-black/60 p-3 font-mono text-[11px] text-cyan-200">
+              {MODAL_COMMANDS}
+            </pre>
           </div>
-          <p className="mt-1.5 text-[11px] text-zinc-400">
-            Want a permanent 24/7 URL without opening Colab? Deploy the included{' '}
-            <span className="font-mono text-zinc-200">worker/modal_app.py</span> once and paste its
-            URL above:
-          </p>
-          <pre className="mt-2.5 overflow-x-auto rounded-xl border border-white/[0.06] bg-black/60 p-3 font-mono text-[11px] text-cyan-200">
-            {MODAL_COMMANDS}
-          </pre>
-        </div>
-
-        <p className="mt-4 text-center text-[11px] text-zinc-500">
-          Your worker URL is saved locally in this browser. Uploaded temp files are deleted right
-          after download.
-        </p>
+        </details>
       </div>
     </div>
   );
