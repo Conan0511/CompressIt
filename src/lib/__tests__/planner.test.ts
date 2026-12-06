@@ -65,7 +65,7 @@ describe('computeTargetVideoBitrateBps & buildPipelinePlan', () => {
   it('TikTok Ultra Max runs HD Clarity Enhance by default, and preserves losslessly when enhanceQuality is toggled off', () => {
     const ultra = createSettingsForPreset('tiktok-ultra-max');
 
-    // 1. Default Ultra Max has HD Clarity Enhance ON -> upgrades even 1080p60 MP4 at CRF 16
+    // 1. Default Ultra Max has HD Clarity Enhance ON -> runs on GPU WebCodecs + WebGL2
     const highBitrate60: VideoMetadata = {
       ...BASE_META,
       size: 55_000_000,
@@ -75,7 +75,7 @@ describe('computeTargetVideoBitrateBps & buildPipelinePlan', () => {
     const enhancePlan = buildPipelinePlan(highBitrate60, ultra, GPU_CAPS);
     expect(enhancePlan.willReencode).toBe(true);
     expect(enhancePlan.willEnhance).toBe(true);
-    expect(enhancePlan.primaryEngine).toBe('ffmpeg');
+    expect(enhancePlan.primaryEngine).toBe('webcodecs');
 
     // 1b. With HD Clarity Enhance OFF -> 100% lossless copy, no lag cap
     const losslessPlan = buildPipelinePlan(
@@ -87,12 +87,12 @@ describe('computeTargetVideoBitrateBps & buildPipelinePlan', () => {
     expect(losslessPlan.willBoostFps).toBe(false);
     expect(losslessPlan.warnings).toHaveLength(0);
 
-    // 2. 30fps video -> automatically upgrades to 60fps Optical Flow at CRF 16
+    // 2. 30fps video -> automatically upgrades to GPU 60fps Frame Blend on WebCodecs + WebGL2
     const clip30: VideoMetadata = { ...BASE_META, fps: 30 };
     const boostPlan = buildPipelinePlan(clip30, ultra, GPU_CAPS);
     expect(boostPlan.willReencode).toBe(true);
     expect(boostPlan.willBoostFps).toBe(true);
-    expect(boostPlan.primaryEngine).toBe('ffmpeg');
+    expect(boostPlan.primaryEngine).toBe('webcodecs');
     expect(boostPlan.targetVideoBitrateBps).toBeGreaterThanOrEqual(16_000_000);
 
     // 3. HDR 60fps video -> automatically enables Hable HDR tonemapping at CRF 16
@@ -199,8 +199,14 @@ describe('computeTargetVideoBitrateBps & buildPipelinePlan', () => {
     const blendPlan = buildPipelinePlan(meta30, blendSettings, GPU_CAPS);
     expect(blendPlan.willBoostFps).toBe(true);
     expect(blendPlan.willReencode).toBe(true);
-    expect(blendPlan.primaryEngine).toBe('ffmpeg');
+    expect(blendPlan.primaryEngine).toBe('webcodecs');
     expect(blendPlan.steps.some((s) => s.id === 'fps-boost')).toBe(true);
+
+    const flowSettings = createSettingsForPreset('tiktok-super-hd');
+    flowSettings.fpsBoost = 'optical-flow-60';
+    const flowPlan = buildPipelinePlan(meta30, flowSettings, GPU_CAPS);
+    expect(flowPlan.willBoostFps).toBe(true);
+    expect(flowPlan.primaryEngine).toBe('ffmpeg');
 
     const dupSettings = createSettingsForPreset('tiktok-super-hd');
     dupSettings.fpsBoost = 'dup-60';

@@ -9,6 +9,7 @@ import {
   type ConversionAudioOptions,
   type ConversionVideoOptions,
 } from 'mediabunny';
+import { createGpuFrameProcessor, type GpuFrameProcessor } from './gpuFrameProcessor';
 
 export interface WebCodecsEncodeParams {
   file: Blob;
@@ -18,6 +19,8 @@ export interface WebCodecsEncodeParams {
   targetVideoBitrateBps: number;
   fpsCap: 'source' | '60' | '30';
   forceFps60?: boolean;
+  blendTo60Fps?: boolean;
+  enhanceQuality?: boolean;
   sourceFps: number | null;
   audioBitrateKbps: number;
   hasAudio: boolean;
@@ -46,6 +49,22 @@ async function runSingleWebCodecsPass(
     target,
   });
 
+  const needsGpuShader = Boolean(params.enhanceQuality || params.blendTo60Fps);
+  let gpuProcessor: GpuFrameProcessor | null = null;
+
+  if (needsGpuShader) {
+    gpuProcessor = createGpuFrameProcessor({
+      width: params.targetWidth,
+      height: params.targetHeight,
+      enhanceQuality: Boolean(params.enhanceQuality),
+      blendTo60Fps: Boolean(params.blendTo60Fps),
+    });
+    if (!gpuProcessor) {
+      input.dispose();
+      throw new Error('WebGL GPU frame processor is unavailable in this browser.');
+    }
+  }
+
   const videoOptions: ConversionVideoOptions = {
     codec: params.codec,
     width: params.targetWidth,
@@ -57,9 +76,17 @@ async function runSingleWebCodecsPass(
     forceTranscode: true,
   };
 
-  if (params.forceFps60) {
+  if (gpuProcessor) {
+    videoOptions.process = gpuProcessor.processSample;
+    videoOptions.processedWidth = params.targetWidth;
+    videoOptions.processedHeight = params.targetHeight;
+  }
+
+  // Note: when blendTo60Fps is true, gpuProcessor emits exact 60.00 fps blended VideoSamples
+  // from the original input frames, so we must NOT set frameRate=60 ahead of process().
+  if (params.forceFps60 && !params.blendTo60Fps) {
     videoOptions.frameRate = 60;
-  } else if (params.fpsCap !== 'source') {
+  } else if (!params.blendTo60Fps && params.fpsCap !== 'source') {
     const capNum = Number(params.fpsCap);
     if (!params.sourceFps || params.sourceFps > capNum + 0.5) {
       videoOptions.frameRate = capNum;
@@ -131,6 +158,7 @@ async function runSingleWebCodecsPass(
     if (params.signal && onAbort) {
       params.signal.removeEventListener('abort', onAbort);
     }
+    gpuProcessor?.dispose();
     input.dispose();
   }
 }

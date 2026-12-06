@@ -212,9 +212,9 @@ export const FPS_BOOST_INFO: Record<
   'blend-60': {
     label: 'Smooth 60 FPS (Frame Blend)',
     badge: 'RECOMMENDED',
-    speed: 'Fast · FFmpeg.wasm',
+    speed: 'Blazing · GPU WebGL',
     summary:
-      'Blends intermediate frames via minterpolate (mi_mode=blend) to turn 24/30fps clips into smooth 60.00 fps with zero warping on fast cuts.',
+      'GPU-accelerated frame blending turns 24/30fps clips into smooth 60.00 fps with zero warping on fast cuts.',
   },
   'optical-flow-60': {
     label: 'True Optical Flow 60 FPS',
@@ -513,12 +513,10 @@ export function buildPipelinePlan(
       resolvedCodec = 'avc';
     } else {
       const needsFfmpegForFpsBoost =
-        willBoostFps &&
-        (settings.fpsBoost === 'blend-60' || settings.fpsBoost === 'optical-flow-60');
+        willBoostFps && settings.fpsBoost === 'optical-flow-60';
       const needsFfmpeg =
         settings.preferFfmpeg ||
         willTonemapHdr ||
-        willEnhance ||
         needsFfmpegForFpsBoost ||
         settings.bitrateMode === 'vbv-7m' ||
         !caps.webCodecs;
@@ -581,7 +579,8 @@ export function buildPipelinePlan(
       engine:
         primaryEngine === 'cloud'
           ? 'cloud'
-          : settings.fpsBoost === 'dup-60' && primaryEngine === 'webcodecs'
+          : (settings.fpsBoost === 'dup-60' || settings.fpsBoost === 'blend-60') &&
+              primaryEngine === 'webcodecs'
             ? 'webcodecs'
             : 'ffmpeg',
     });

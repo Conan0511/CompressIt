@@ -99,7 +99,7 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
 
     if (params.downscale) {
       filters.push(
-        `scale=${params.targetWidth}:${params.targetHeight}:flags=lanczos`,
+        `scale=${params.targetWidth}:${params.targetHeight}:flags=bicubic`,
       );
     }
 
@@ -168,8 +168,8 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
     args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-profile:v', 'high');
 
     if (params.mode === 'ultra-crf') {
-      // High clarity CRF 18 capped at 14 Mbps so files stay fast & lean without visual loss
-      args.push('-preset', 'fast', '-crf', '18', '-maxrate', '14000000', '-bufsize', '28000000');
+      // High clarity CRF 18 capped at 14 Mbps with superfast preset (~3x faster in single-thread WASM)
+      args.push('-preset', 'superfast', '-crf', '18', '-maxrate', '14000000', '-bufsize', '28000000');
     } else if (params.mode === 'vbv-7m') {
       args.push(
         '-preset',

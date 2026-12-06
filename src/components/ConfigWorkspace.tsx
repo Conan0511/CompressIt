@@ -106,7 +106,9 @@ export function ConfigWorkspace({
     : plan.primaryEngine === 'cloud'
       ? `Cloud · ${cloudHealth?.gpuName ?? 'GPU'}`
       : plan.primaryEngine === 'webcodecs'
-        ? 'GPU WebCodecs'
+        ? plan.willEnhance || (plan.willBoostFps && settings.fpsBoost === 'blend-60')
+          ? 'GPU WebCodecs + WebGL'
+          : 'GPU WebCodecs'
         : 'Local FFmpeg';
 
   return (

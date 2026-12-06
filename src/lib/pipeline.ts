@@ -153,8 +153,10 @@ export async function runCompressionPipeline(params: {
       onProgress?.({
         stage: 'encoding',
         progress: 8,
-        message: `Optimizing locally via WebCodecs (${plan.resolvedCodec.toUpperCase()})…`,
-        detail: `${plan.targetWidth}×${plan.targetHeight} · target ${(plan.targetVideoBitrateBps / 1_000_000).toFixed(2)} Mbps`,
+        message: plan.willEnhance
+          ? `Enhancing on GPU (${plan.resolvedCodec.toUpperCase()})…`
+          : `Optimizing on GPU (${plan.resolvedCodec.toUpperCase()})…`,
+        detail: `${plan.targetWidth}×${plan.targetHeight} · ${(plan.targetVideoBitrateBps / 1_000_000).toFixed(1)} Mbps hardware acceleration`,
       });
 
       try {
@@ -167,6 +169,8 @@ export async function runCompressionPipeline(params: {
           targetVideoBitrateBps: plan.targetVideoBitrateBps,
           fpsCap: settings.fpsCap,
           forceFps60: plan.willBoostFps && settings.fpsBoost === 'dup-60',
+          blendTo60Fps: plan.willBoostFps && settings.fpsBoost === 'blend-60',
+          enhanceQuality: plan.willEnhance,
           sourceFps: meta.fps,
           audioBitrateKbps: settings.audioBitrateKbps,
           hasAudio: meta.hasAudio,
@@ -175,8 +179,10 @@ export async function runCompressionPipeline(params: {
           onProgress: (fraction) => {
             onProgress?.({
               stage: 'encoding',
-              progress: Math.round(8 + fraction * 66),
-              message: `Hardware encoding (${plan.resolvedCodec.toUpperCase()})… ${Math.round(fraction * 100)}%`,
+              progress: Math.round(8 + fraction * 68),
+              message: plan.willEnhance
+                ? `GPU enhancing (${plan.resolvedCodec.toUpperCase()})… ${Math.round(fraction * 100)}%`
+                : `GPU encoding (${plan.resolvedCodec.toUpperCase()})… ${Math.round(fraction * 100)}%`,
             });
           },
         });
