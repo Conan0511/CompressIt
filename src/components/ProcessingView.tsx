@@ -1,6 +1,7 @@
-import { Cpu, XCircle } from 'lucide-react';
+import { XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ProgressUpdate } from '../lib/types';
+import { BrandLogo } from './BrandLogo';
 
 interface ProcessingViewProps {
   progress: ProgressUpdate;
@@ -24,48 +25,66 @@ export function ProcessingView({ progress, filename, onCancel }: ProcessingViewP
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-8 shadow-2xl">
+      <div className="glass-panel relative overflow-hidden rounded-3xl border border-white/10 p-8 sm:p-10">
+        {/* Subtle Top Shimmer Rim */}
+        <div className="shimmer-bar absolute inset-x-0 top-0 h-[2px]" />
+
         <div className="flex items-center justify-between gap-4">
-          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-300">
-            <Cpu className="h-3.5 w-3.5 animate-pulse" />
+          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 font-mono text-[11px] font-semibold tracking-wider text-cyan-200">
+            <span className="h-1.5 w-1.5 animate-ping rounded-full bg-cyan-300" />
             PROCESSING LOCALLY
           </div>
-          <span className="font-mono text-xs text-zinc-400">
-            Elapsed {mins}:{String(secs).padStart(2, '0')}
+          <span className="rounded-full border border-white/[0.07] bg-white/[0.03] px-3 py-1 font-mono text-xs text-zinc-300">
+            {mins}:{String(secs).padStart(2, '0')}
           </span>
         </div>
 
-        <h2 className="mt-5 text-xl font-bold text-white">{progress.message}</h2>
-        <p className="mt-1 truncate text-xs text-zinc-400">
-          {filename}
-          {progress.detail ? ` · ${progress.detail}` : ''}
-        </p>
+        <div className="mt-7 flex items-center gap-5">
+          <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
+            <div className="absolute -inset-2 rounded-2xl bg-cyan-400/20 blur-xl" />
+            <BrandLogo looping className="relative h-16 w-16" />
+          </div>
+
+          <div className="min-w-0">
+            <h2 className="font-display text-xl font-bold tracking-tight text-white sm:text-2xl">
+              {progress.message}
+            </h2>
+            <p className="mt-1 truncate font-mono text-xs text-zinc-400">
+              {filename}
+              {progress.detail ? ` · ${progress.detail}` : ''}
+            </p>
+          </div>
+        </div>
 
         {/* Progress Bar */}
-        <div className="mt-6">
-          <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="capitalize text-zinc-400">Stage: {progress.stage}</span>
-            <span className="font-mono font-semibold text-cyan-300">{progress.progress}%</span>
+        <div className="mt-8">
+          <div className="mb-2.5 flex items-center justify-between text-xs">
+            <span className="font-mono text-[11px] tracking-wider text-zinc-400 uppercase">
+              Stage · {progress.stage}
+            </span>
+            <span className="font-mono text-sm font-semibold text-cyan-300">
+              {progress.progress}%
+            </span>
           </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-zinc-950 ring-1 ring-zinc-800">
+          <div className="h-3 w-full overflow-hidden rounded-full bg-black/60 p-0.5 ring-1 ring-white/10">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-fuchsia-400 transition-all duration-300"
-              style={{ width: `${Math.max(4, Math.min(100, progress.progress))}%` }}
+              className="shimmer-bar h-full rounded-full transition-all duration-300"
+              style={{ width: `${Math.max(5, Math.min(100, progress.progress))}%` }}
             />
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-between gap-4 border-t border-zinc-800 pt-5">
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.07] pt-5">
           <p className="text-xs text-zinc-500">
-            Keep this tab open — all frames stay on your device.
+            Keep this tab open — every frame stays securely on your device.
           </p>
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs font-medium text-zinc-300 transition hover:border-red-500/50 hover:text-red-300"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-300 transition hover:border-red-400/50 hover:bg-red-500/10 hover:text-red-200"
           >
             <XCircle className="h-3.5 w-3.5" />
-            Cancel
+            Cancel Render
           </button>
         </div>
       </div>

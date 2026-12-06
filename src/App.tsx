@@ -1,7 +1,9 @@
-import { Cpu, Github, Lock, Zap } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Cpu, Github, Lock } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BrandLogo } from './components/BrandLogo';
 import { ConfigWorkspace } from './components/ConfigWorkspace';
 import { DropZone } from './components/DropZone';
+import { IntroSplash } from './components/IntroSplash';
 import { ProcessingView } from './components/ProcessingView';
 import { ResultView } from './components/ResultView';
 import { runCompressionPipeline } from './lib/pipeline';
@@ -18,6 +20,10 @@ import type {
 type Stage = 'select' | 'configure' | 'processing' | 'done';
 
 export default function App() {
+  const [showIntro, setShowIntro] = useState(true);
+  const [introFinished, setIntroFinished] = useState(false);
+  const headerLogoRef = useRef<HTMLDivElement | null>(null);
+
   const [stage, setStage] = useState<Stage>('select');
   const [file, setFile] = useState<File | null>(null);
   const [meta, setMeta] = useState<VideoMetadata | null>(null);
@@ -42,6 +48,11 @@ export default function App() {
   });
   const [result, setResult] = useState<ProcessResult | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const handleIntroComplete = useCallback(() => {
+    setShowIntro(false);
+    setIntroFinished(true);
+  }, []);
 
   useEffect(() => {
     void detectHardwareCapabilities().then(setCapabilities);
@@ -149,30 +160,95 @@ export default function App() {
     stage === 'select' ? 1 : stage === 'configure' ? 2 : stage === 'processing' ? 2 : 3;
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      {/* Subtle Top Gradient Accent */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-72 bg-[radial-gradient(ellipse_at_top,rgba(34,211,238,0.14),transparent_65%)]" />
+    <div className="relative min-h-screen bg-[#06070a] text-zinc-100">
+      {/* Opening Logo Compression & Fly-to-Corner Animation */}
+      {showIntro && (
+        <IntroSplash targetLogoRef={headerLogoRef} onComplete={handleIntroComplete} />
+      )}
 
-      {/* Header */}
-      <header className="border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+      {/* Atmospheric Studio Backdrop */}
+      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="studio-grid absolute inset-0 opacity-90" />
+        <div className="absolute -top-36 left-1/4 h-[460px] w-[560px] -translate-x-1/2 rounded-full bg-cyan-500/[0.11] blur-[130px]" />
+        <div className="absolute -top-28 right-1/4 h-[420px] w-[520px] translate-x-1/2 rounded-full bg-fuchsia-500/[0.09] blur-[130px]" />
+        <div className="absolute bottom-0 left-1/2 h-[280px] w-[680px] -translate-x-1/2 rounded-full bg-sky-500/[0.05] blur-[120px]" />
+      </div>
+
+      {/* Floating Glass Navbar */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#06070a]/75 backdrop-blur-xl">
+        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          {/* Top-Left Brand Slot (exact landing target of IntroSplash) */}
           <button
             type="button"
             onClick={handleReset}
-            className="flex items-center gap-2.5 text-left"
+            className="group flex items-center gap-3 text-left focus:outline-none"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400 to-fuchsia-500 text-zinc-950 shadow-md shadow-cyan-500/20">
-              <Zap className="h-4 w-4 fill-current" />
+            <div
+              ref={headerLogoRef}
+              className={`relative flex h-9 w-9 shrink-0 items-center justify-center transition-opacity duration-150 ${
+                showIntro ? 'opacity-0' : 'opacity-100'
+              }`}
+            >
+              <BrandLogo className="h-9 w-9 transition-transform duration-300 group-hover:scale-105" />
             </div>
-            <div>
-              <span className="text-sm font-bold tracking-tight text-white">CompressIt</span>
-              <span className="ml-2 hidden rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400 sm:inline-block">
-                TikTok Studio Suite
-              </span>
+            <div
+              className={`transition-all duration-500 ${
+                introFinished ? 'translate-x-0 opacity-100' : '-translate-x-1 opacity-0'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span className="font-display text-base font-bold tracking-tight text-white">
+                  CompressIt
+                </span>
+                <span className="hidden rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] font-medium text-cyan-300 sm:inline-block">
+                  STUDIO
+                </span>
+              </div>
             </div>
           </button>
 
-          <div className="flex items-center gap-2.5">
+          {/* Centered Precision Stepper Pill */}
+          <nav
+            aria-label="Workflow steps"
+            className="hidden items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.025] p-1 text-xs md:absolute md:left-1/2 md:flex md:-translate-x-1/2"
+          >
+            {[
+              { num: 1, code: '01', label: 'Video' },
+              { num: 2, code: '02', label: 'Optimize' },
+              { num: 3, code: '03', label: 'Export' },
+            ].map((step) => {
+              const active = stepIndex === step.num;
+              const completed = stepIndex > step.num;
+              return (
+                <div
+                  key={step.num}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1 transition-all ${
+                    active
+                      ? 'bg-white/[0.09] font-semibold text-white shadow-sm ring-1 ring-white/10'
+                      : completed
+                        ? 'text-emerald-300/90'
+                        : 'text-zinc-500'
+                  }`}
+                >
+                  <span
+                    className={`font-mono text-[10px] ${
+                      active
+                        ? 'text-cyan-300'
+                        : completed
+                          ? 'text-emerald-400'
+                          : 'text-zinc-600'
+                    }`}
+                  >
+                    {step.code}
+                  </span>
+                  <span>{step.label}</span>
+                </div>
+              );
+            })}
+          </nav>
+
+          {/* Right Status Badges & GitHub */}
+          <div className="flex items-center gap-2">
             <div
               title={
                 capabilities.webCodecs
@@ -184,28 +260,30 @@ export default function App() {
                       .join(' / ')})`
                   : 'WebCodecs unavailable — using FFmpeg.wasm'
               }
-              className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium md:inline-flex ${
+              className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] font-medium lg:inline-flex ${
                 capabilities.webCodecs
-                  ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300'
-                  : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                  ? 'border-cyan-400/25 bg-cyan-400/[0.07] text-cyan-200'
+                  : 'border-amber-400/25 bg-amber-400/[0.07] text-amber-200'
               }`}
             >
               <Cpu className="h-3 w-3" />
               {capabilities.webCodecs
-                ? `GPU WebCodecs (${capabilities.hevcHardware ? 'H.264 + HEVC' : 'H.264'})`
-                : 'FFmpeg.wasm Engine'}
+                ? capabilities.hevcHardware
+                  ? 'GPU · AVC/HEVC'
+                  : 'GPU · AVC'
+                : 'FFmpeg.wasm'}
             </div>
 
-            <div className="hidden items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 sm:inline-flex">
+            <div className="hidden items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/[0.06] px-2.5 py-1 text-[11px] font-medium text-emerald-300 sm:inline-flex">
               <Lock className="h-3 w-3" />
-              Local Only
+              Local
             </div>
 
             <a
               href="https://github.com/Conan0511/CompressIt"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
             >
               <Github className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">GitHub</span>
@@ -214,49 +292,41 @@ export default function App() {
         </div>
       </header>
 
-      {/* Stepper */}
-      <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
-        <div className="mx-auto mb-8 flex max-w-md items-center justify-between text-xs font-medium">
+      {/* Main Content Container (smoothly unveils to full color as intro completes) */}
+      <main
+        className={`mx-auto max-w-6xl px-4 pt-10 pb-20 transition-all duration-700 sm:px-6 sm:pt-12 ${
+          introFinished ? 'app-reveal' : 'opacity-20'
+        }`}
+      >
+        {/* Mobile Compact Stepper */}
+        <div className="mx-auto mb-7 flex max-w-xs items-center justify-between text-[11px] font-medium md:hidden">
           {[
             { num: 1, label: 'Video' },
-            { num: 2, label: 'Optimize & Patch' },
-            { num: 3, label: 'Download' },
+            { num: 2, label: 'Optimize' },
+            { num: 3, label: 'Export' },
           ].map((step, idx) => {
             const active = stepIndex === step.num;
             const completed = stepIndex > step.num;
             return (
-              <div key={step.num} className="flex items-center gap-2">
+              <div key={step.num} className="flex items-center gap-1.5">
                 <span
-                  className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${
+                  className={`flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px] font-bold ${
                     active
                       ? 'bg-cyan-400 text-zinc-950'
                       : completed
-                        ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-                        : 'bg-zinc-900 text-zinc-500 ring-1 ring-zinc-800'
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-zinc-900 text-zinc-500'
                   }`}
                 >
                   {step.num}
                 </span>
-                <span
-                  className={
-                    active
-                      ? 'text-white'
-                      : completed
-                        ? 'text-zinc-300'
-                        : 'text-zinc-500'
-                  }
-                >
-                  {step.label}
-                </span>
-                {idx < 2 && <div className="mx-1 h-px w-6 bg-zinc-800 sm:w-10" />}
+                <span className={active ? 'text-white' : 'text-zinc-500'}>{step.label}</span>
+                {idx < 2 && <div className="mx-1 h-px w-5 bg-zinc-800" />}
               </div>
             );
           })}
         </div>
-      </div>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
         {stage === 'select' && (
           <DropZone
             onSelectFile={handleSelectFile}
@@ -296,10 +366,11 @@ export default function App() {
         )}
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-zinc-900 py-6 text-center text-xs text-zinc-500">
-        CompressIt · Built with Mediabunny (WebCodecs), FFmpeg.wasm &amp; MIT-licensed OQM MP4
-        container patchers · Zero server uploads.
+      {/* Minimal Studio Footer */}
+      <footer className="border-t border-white/[0.05] py-7 text-center text-xs text-zinc-500">
+        <span className="font-display font-medium text-zinc-400">CompressIt</span> · 100%
+        client-side via Mediabunny WebCodecs, FFmpeg.wasm &amp; MIT OQM MP4 patchers · Your videos
+        never leave this device.
       </footer>
     </div>
   );
