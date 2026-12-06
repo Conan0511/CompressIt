@@ -105,7 +105,7 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
       filters.push('minterpolate=fps=60:mi_mode=blend');
     } else if (params.fpsBoost === 'optical-flow-60') {
       filters.push(
-        'minterpolate=fps=60:mi_mode=mci:mc_mode=obmc:me_mode=bidir:vsbmc=1:scd=fdiff',
+        'minterpolate=fps=60:mi_mode=mci:mc_mode=obmc:me_mode=bilat:me=epzs:mb_size=16:search_param=16:scd=fdiff',
       );
     } else if (params.fpsBoost === 'dup-60') {
       filters.push('fps=60');

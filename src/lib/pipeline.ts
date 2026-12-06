@@ -79,17 +79,23 @@ export async function runCompressionPipeline(params: {
     const isMp4 = isMp4File(file.name, file.type);
 
     if (plan.primaryEngine === 'cloud' && cloudHealth?.ok && cloudHealth.url) {
+      let lastCloudPercent = 5;
+      let lastCloudMessage = `Connecting to Cloud GPU (${cloudHealth.gpuName})…`;
+      let lastCloudDetail: string | undefined =
+        '4 MB resilient chunks · temp files auto-delete right after download';
+
       onProgress?.({
         stage: 'encoding',
-        progress: 5,
-        message: `Connecting to Cloud GPU (${cloudHealth.gpuName})…`,
-        detail: 'Uploading video over HTTPS — temp files auto-delete right after download',
+        progress: lastCloudPercent,
+        message: lastCloudMessage,
+        detail: lastCloudDetail,
       });
 
       const cloudOut = await encodeWithCloudWorker({
         workerUrl: cloudHealth.url,
         file,
         filename: file.name,
+        duration: meta.duration,
         targetWidth: plan.targetWidth,
         targetHeight: plan.targetHeight,
         downscale: plan.willDownscale,
@@ -111,23 +117,23 @@ export async function runCompressionPipeline(params: {
         isHdrSource: meta.isHdr,
         colorPrimaries: meta.colorPrimaries,
         signal,
-        onStatus: (message, detail) =>
+        onStatus: (message, detail) => {
+          lastCloudMessage = message;
+          lastCloudDetail = detail;
           onProgress?.({
             stage: 'encoding',
-            progress: 48,
+            progress: lastCloudPercent,
             message,
             detail,
-          }),
+          });
+        },
         onProgress: (fraction) => {
+          lastCloudPercent = Math.round(5 + fraction * 74);
           onProgress?.({
             stage: 'encoding',
-            progress: Math.round(5 + fraction * 72),
-            message:
-              fraction < 0.46
-                ? `Uploading to Cloud GPU… ${Math.round((fraction / 0.45) * 100)}%`
-                : fraction < 0.74
-                  ? `Rendering on Cloud (${cloudHealth.nvenc ? `${cloudHealth.gpuName} NVENC` : cloudHealth.gpuName})…`
-                  : `Downloading finished video… ${Math.round(((fraction - 0.75) / 0.25) * 100)}%`,
+            progress: lastCloudPercent,
+            message: lastCloudMessage,
+            detail: lastCloudDetail,
           });
         },
       });

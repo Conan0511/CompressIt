@@ -371,17 +371,6 @@ export function ConfigWorkspace({
                 <div className="inline-flex rounded-full border border-white/10 bg-black/50 p-0.5 text-[11px]">
                   <button
                     type="button"
-                    onClick={() => update('fpsBoost', 'optical-flow-60')}
-                    className={`rounded-full px-3 py-1 font-semibold transition ${
-                      settings.fpsBoost === 'optical-flow-60'
-                        ? 'bg-sky-400/25 text-sky-200'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    Optical Flow (Best)
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => update('fpsBoost', 'blend-60')}
                     className={`rounded-full px-3 py-1 font-semibold transition ${
                       settings.fpsBoost === 'blend-60'
@@ -389,7 +378,18 @@ export function ConfigWorkspace({
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
-                    Frame Blend (Faster)
+                    Frame Blend (Fast)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => update('fpsBoost', 'optical-flow-60')}
+                    className={`rounded-full px-3 py-1 font-semibold transition ${
+                      settings.fpsBoost === 'optical-flow-60'
+                        ? 'bg-sky-400/25 text-sky-200'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    Optical Flow (Slower)
                   </button>
                 </div>
               </div>

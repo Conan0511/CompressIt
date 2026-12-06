@@ -4,6 +4,10 @@ export const CLOUD_WORKER_STORAGE_KEY = 'compressit_cloud_worker_url';
 export const COLAB_NOTEBOOK_URL =
   'https://colab.research.google.com/github/Conan0511/CompressIt/blob/main/colab/CompressIt_GPU_Worker.ipynb';
 
+const DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024; // 4 MiB (safe under Cloudflare's 100 MB cap)
+const MAX_CHUNK_RETRIES = 3;
+const MAX_POLL_ERRORS = 6;
+
 export function normalizeWorkerUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '');
   if (!trimmed) return '';
@@ -61,7 +65,7 @@ export async function checkCloudWorkerHealth(rawUrl: string): Promise<CloudWorke
 
   const started = performance.now();
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+  const timeoutId = window.setTimeout(() => controller.abort(), 10000);
 
   try {
     const res = await fetch(`${url}/health`, {
@@ -92,7 +96,7 @@ export async function checkCloudWorkerHealth(rawUrl: string): Promise<CloudWorke
   } catch (err) {
     const message =
       err instanceof DOMException && err.name === 'AbortError'
-        ? 'Timed out connecting to worker (check that Colab cell is running).'
+        ? 'Timed out connecting to worker (check that your Colab cell is running).'
         : err instanceof Error
           ? err.message
           : 'Could not reach Cloud Worker URL.';
@@ -117,6 +121,7 @@ export interface CloudEncodeParams {
   workerUrl: string;
   file: Blob;
   filename: string;
+  duration: number;
   targetWidth: number;
   targetHeight: number;
   downscale: boolean;
@@ -141,118 +146,322 @@ export interface CloudEncodeResult {
   codecHeader: string;
 }
 
-export function encodeWithCloudWorker(params: CloudEncodeParams): Promise<CloudEncodeResult> {
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    const url = `${normalizeWorkerUrl(params.workerUrl)}/api/process`;
-    const form = new FormData();
-    form.append('file', params.file, params.filename || 'video.mp4');
-    form.append(
-      'options',
-      JSON.stringify({
-        targetWidth: params.targetWidth,
-        targetHeight: params.targetHeight,
-        downscale: params.downscale,
-        fpsCap: params.fpsCap,
-        fpsBoost: params.fpsBoost,
-        sourceFps: params.sourceFps,
-        mode: params.mode,
-        targetVideoBitrateBps: params.targetVideoBitrateBps,
-        audioBitrateKbps: params.audioBitrateKbps,
-        hasAudio: params.hasAudio,
-        tonemapHdr: params.tonemapHdr,
-        isHdrSource: params.isHdrSource,
-        colorPrimaries: params.colorPrimaries,
-      }),
-    );
+    if (signal?.aborted) {
+      reject(new DOMException('Cloud render cancelled.', 'AbortError'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException('Cloud render cancelled.', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
+async function uploadChunkWithRetry(
+  url: string,
+  chunk: Blob,
+  offset: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  let lastError: Error | null = null;
+
+  for (let attempt = 1; attempt <= MAX_CHUNK_RETRIES; attempt++) {
+    if (signal?.aborted) {
+      throw new DOMException('Cloud render cancelled.', 'AbortError');
+    }
+    try {
+      const res = await fetch(url, {
+        method: 'PUT',
+        mode: 'cors',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-Upload-Offset': String(offset),
+        },
+        body: chunk,
+        signal,
+      });
+      if (!res.ok) {
+        let msg = `Chunk upload failed (HTTP ${res.status})`;
+        try {
+          const data = (await res.json()) as { detail?: string };
+          if (data.detail) msg = data.detail;
+        } catch {
+          // ignore
+        }
+        throw new Error(msg);
+      }
+      return;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      lastError = err instanceof Error ? err : new Error('Network error during chunk upload');
+      if (attempt < MAX_CHUNK_RETRIES) {
+        await sleep(900 * attempt, signal);
+      }
+    }
+  }
+
+  throw (
+    lastError ??
+    new Error('Upload failed after retries. Check your internet connection and Colab session.')
+  );
+}
+
+function downloadBlobWithProgress(
+  url: string,
+  signal?: AbortSignal,
+  onProgress?: (fraction: number) => void,
+): Promise<CloudEncodeResult> {
+  return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', url, true);
+    xhr.open('GET', url, true);
     xhr.responseType = 'blob';
 
     const onAbort = () => {
       xhr.abort();
-      reject(new DOMException('Cloud render cancelled.', 'AbortError'));
+      reject(new DOMException('Download cancelled.', 'AbortError'));
     };
-
-    if (params.signal) {
-      if (params.signal.aborted) {
-        reject(new DOMException('Cloud render cancelled.', 'AbortError'));
+    if (signal) {
+      if (signal.aborted) {
+        reject(new DOMException('Download cancelled.', 'AbortError'));
         return;
       }
-      params.signal.addEventListener('abort', onAbort, { once: true });
+      signal.addEventListener('abort', onAbort, { once: true });
     }
 
-    const cleanup = () => {
-      params.signal?.removeEventListener('abort', onAbort);
-    };
-
-    xhr.upload.onprogress = (ev) => {
-      if (ev.lengthComputable && ev.total > 0) {
-        const frac = ev.loaded / ev.total;
-        params.onProgress?.(Math.min(0.45, frac * 0.45));
-        params.onStatus?.(
-          `Uploading to Cloud GPU… ${Math.round(frac * 100)}%`,
-          'Direct HTTPS transfer to your worker',
-        );
-      }
-    };
-
-    xhr.upload.onload = () => {
-      params.onProgress?.(0.5);
-      params.onStatus?.(
-        params.fpsBoost !== 'off'
-          ? 'Rendering 60 FPS on Cloud GPU (NVENC / FFmpeg)…'
-          : 'Encoding video on Cloud GPU…',
-        'Temp files auto-delete right after download',
-      );
-    };
+    const cleanup = () => signal?.removeEventListener('abort', onAbort);
 
     xhr.onprogress = (ev) => {
       if (ev.lengthComputable && ev.total > 0) {
-        const frac = ev.loaded / ev.total;
-        params.onProgress?.(0.75 + frac * 0.23);
-        params.onStatus?.(`Downloading finished video… ${Math.round(frac * 100)}%`);
-      } else {
-        params.onProgress?.(0.8);
+        onProgress?.(Math.min(1, ev.loaded / ev.total));
       }
     };
 
-    xhr.onload = async () => {
+    xhr.onload = () => {
       cleanup();
       if (xhr.status >= 200 && xhr.status < 300) {
         const blob = xhr.response as Blob;
         if (!blob || blob.size === 0) {
-          reject(new Error('Cloud worker returned an empty video file.'));
+          reject(new Error('Cloud worker returned an empty MP4.'));
           return;
         }
-        const engineHeader = xhr.getResponseHeader('X-CompressIt-Engine') || 'cloud-gpu';
-        const codecHeader = xhr.getResponseHeader('X-CompressIt-Codec') || 'H.264 (Cloud)';
-        params.onProgress?.(1);
-        resolve({ blob, engineHeader, codecHeader });
-        return;
+        resolve({
+          blob,
+          engineHeader: xhr.getResponseHeader('X-CompressIt-Engine') || 'cloud-gpu',
+          codecHeader: xhr.getResponseHeader('X-CompressIt-Codec') || 'H.264 (Cloud)',
+        });
+      } else {
+        reject(new Error(`Failed to download cloud render (HTTP ${xhr.status}).`));
       }
-
-      let detail = `Cloud worker error (HTTP ${xhr.status})`;
-      try {
-        const text = await (xhr.response as Blob).text();
-        const parsed = JSON.parse(text) as { detail?: string };
-        if (parsed.detail) detail = parsed.detail;
-      } catch {
-        // fallback to status message
-      }
-      reject(new Error(detail));
     };
 
     xhr.onerror = () => {
       cleanup();
-      reject(
-        new Error(
-          'Lost connection to the Cloud Worker. Make sure your Colab cell or Modal endpoint is running.',
-        ),
-      );
+      reject(new Error('Network interrupted while downloading finished video from Cloud Worker.'));
     };
 
-    params.onStatus?.('Connecting to Cloud GPU Worker…');
-    xhr.send(form);
+    xhr.send();
   });
+}
+
+async function encodeViaChunkedAsyncJob(
+  baseUrl: string,
+  params: CloudEncodeParams,
+): Promise<CloudEncodeResult> {
+  const optionsPayload = {
+    targetWidth: params.targetWidth,
+    targetHeight: params.targetHeight,
+    downscale: params.downscale,
+    fpsCap: params.fpsCap,
+    fpsBoost: params.fpsBoost,
+    sourceFps: params.sourceFps,
+    mode: params.mode,
+    targetVideoBitrateBps: params.targetVideoBitrateBps,
+    audioBitrateKbps: params.audioBitrateKbps,
+    hasAudio: params.hasAudio,
+    tonemapHdr: params.tonemapHdr,
+    isHdrSource: params.isHdrSource,
+    colorPrimaries: params.colorPrimaries,
+  };
+
+  // 1. Create async job session
+  params.onStatus?.('Opening chunked Cloud GPU session…', 'Resilient 4 MB chunks · auto-retry enabled');
+  const createRes = await fetch(`${baseUrl}/api/jobs`, {
+    method: 'POST',
+    mode: 'cors',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      filename: params.filename || 'video.mp4',
+      size: params.file.size,
+      duration: params.duration,
+      options: optionsPayload,
+    }),
+    signal: params.signal,
+  });
+
+  if (createRes.status === 404) {
+    throw new Error('LEGACY_WORKER_ONLY');
+  }
+
+  if (!createRes.ok) {
+    let msg = `Could not start Cloud job (HTTP ${createRes.status})`;
+    try {
+      const data = (await createRes.json()) as { detail?: string };
+      if (data.detail) msg = data.detail;
+    } catch {
+      // ignore
+    }
+    throw new Error(msg);
+  }
+
+  const created = (await createRes.json()) as { id: string; chunkSize?: number };
+  const jobId = created.id;
+  const chunkSize = created.chunkSize || DEFAULT_CHUNK_SIZE;
+
+  const cancelRemote = () => {
+    void fetch(`${baseUrl}/api/jobs/${jobId}/cancel`, {
+      method: 'POST',
+      mode: 'cors',
+      keepalive: true,
+    }).catch(() => {});
+  };
+
+  const onAbort = () => cancelRemote();
+  params.signal?.addEventListener('abort', onAbort, { once: true });
+
+  try {
+    // 2. Upload file in 4 MiB chunks with automatic per-chunk retry
+    const totalBytes = params.file.size;
+    const uploadStarted = performance.now();
+    let offset = 0;
+
+    while (offset < totalBytes) {
+      const end = Math.min(totalBytes, offset + chunkSize);
+      const chunk = params.file.slice(offset, end);
+
+      const pctBefore = Math.round((offset / totalBytes) * 100);
+      const elapsedSec = Math.max(0.2, (performance.now() - uploadStarted) / 1000);
+      const mbps = offset > 0 ? ((offset / (1024 * 1024)) / elapsedSec).toFixed(1) : null;
+      params.onStatus?.(
+        `Uploading to Cloud GPU… ${pctBefore}%`,
+        mbps
+          ? `${mbps} MB/s · ${(offset / (1024 * 1024)).toFixed(1)} / ${(totalBytes / (1024 * 1024)).toFixed(1)} MB`
+          : '4 MB resilient chunks',
+      );
+
+      await uploadChunkWithRetry(`${baseUrl}/api/jobs/${jobId}/chunk`, chunk, offset, params.signal);
+      offset = end;
+      params.onProgress?.((offset / totalBytes) * 0.35);
+    }
+
+    // 3. Kick off background encoding on Cloud GPU
+    params.onStatus?.('Upload complete · starting Cloud GPU encode…');
+    params.onProgress?.(0.36);
+
+    const startRes = await fetch(`${baseUrl}/api/jobs/${jobId}/start`, {
+      method: 'POST',
+      mode: 'cors',
+      signal: params.signal,
+    });
+    if (!startRes.ok) {
+      throw new Error(`Failed to trigger Cloud encode (HTTP ${startRes.status})`);
+    }
+
+    // 4. Poll status every 1.2s (immune to Cloudflare's 100-second HTTP timeout!)
+    let consecutiveErrors = 0;
+    while (true) {
+      await sleep(1100, params.signal);
+
+      let statusData: {
+        status: string;
+        progress: number;
+        speed?: string;
+        message?: string;
+        error?: string | null;
+      };
+
+      try {
+        const res = await fetch(`${baseUrl}/api/jobs/${jobId}/status`, {
+          method: 'GET',
+          mode: 'cors',
+          signal: params.signal,
+        });
+        if (!res.ok) {
+          throw new Error(`Status HTTP ${res.status}`);
+        }
+        statusData = (await res.json()) as typeof statusData;
+        consecutiveErrors = 0;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') throw err;
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= MAX_POLL_ERRORS) {
+          throw new Error(
+            'Lost connection to the Cloud Worker while polling progress. Check that your Colab cell is still running.',
+          );
+        }
+        params.onStatus?.(
+          `Reconnecting to Cloud Worker (${consecutiveErrors}/${MAX_POLL_ERRORS})…`,
+          'Waiting for temporary network blip to clear',
+        );
+        continue;
+      }
+
+      if (statusData.status === 'error') {
+        throw new Error(statusData.error || 'Cloud GPU encoding failed.');
+      }
+      if (statusData.status === 'cancelled') {
+        throw new DOMException('Cloud render cancelled.', 'AbortError');
+      }
+
+      const encFrac = Math.max(0, Math.min(1, statusData.progress || 0));
+      params.onProgress?.(0.36 + encFrac * 0.5);
+      params.onStatus?.(
+        statusData.message || `Encoding on Cloud GPU… ${Math.round(encFrac * 100)}%`,
+        statusData.speed ? `Speed: ${statusData.speed} · No 100s timeout` : 'Running in cloud background thread',
+      );
+
+      if (statusData.status === 'done') {
+        break;
+      }
+    }
+
+    // 5. Download finished MP4 (worker deletes temp files immediately after streaming)
+    params.onStatus?.('Downloading finished video from Cloud GPU…', 'Temp files auto-delete right after download');
+    const result = await downloadBlobWithProgress(
+      `${baseUrl}/api/jobs/${jobId}/result`,
+      params.signal,
+      (dlFrac) => {
+        params.onProgress?.(0.86 + dlFrac * 0.14);
+        params.onStatus?.(`Downloading finished video… ${Math.round(dlFrac * 100)}%`);
+      },
+    );
+
+    params.onProgress?.(1);
+    return result;
+  } finally {
+    params.signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+export async function encodeWithCloudWorker(
+  params: CloudEncodeParams,
+): Promise<CloudEncodeResult> {
+  const baseUrl = normalizeWorkerUrl(params.workerUrl);
+
+  try {
+    return await encodeViaChunkedAsyncJob(baseUrl, params);
+  } catch (err) {
+    if (err instanceof Error && err.message === 'LEGACY_WORKER_ONLY') {
+      throw new Error(
+        'Your Colab worker is running an older v1 server. Click Stop + Play in Google Colab once to pull the faster v2 chunked worker automatically.',
+      );
+    }
+    throw err;
+  }
 }
