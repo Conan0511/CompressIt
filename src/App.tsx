@@ -197,7 +197,7 @@ export default function App() {
 
       {/* Minimal Floating Glass Navbar */}
       <header className="sticky top-0 z-30 border-b border-white/[0.05] bg-[#06070a]/75 backdrop-blur-xl">
-        <div className="relative mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+        <div className="relative mx-auto flex max-w-[1380px] items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
           {/* Top-Left Brand Slot (exact landing target of IntroSplash) */}
           <button
             type="button"
@@ -282,7 +282,7 @@ export default function App() {
 
       {/* Main Content */}
       <main
-        className={`mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-4 py-10 transition-all duration-700 sm:px-6 sm:py-14 ${
+        className={`mx-auto flex w-full max-w-[1380px] flex-1 flex-col justify-center px-5 py-8 transition-all duration-700 sm:px-8 sm:py-10 ${
           introFinished ? 'app-reveal' : 'opacity-20'
         }`}
       >

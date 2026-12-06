@@ -5,7 +5,6 @@ import {
   ChevronUp,
   Cloud,
   Crown,
-  FileVideo,
   Monitor,
   RefreshCw,
   SlidersHorizontal,
@@ -68,7 +67,6 @@ export function ConfigWorkspace({
     settings.preset === 'tiktok-ultra-max' ? 'ultra' : 'custom',
   );
   const [showAdvanced, setShowAdvanced] = useState(settings.preset === 'custom');
-  const [showPreview, setShowPreview] = useState(false);
 
   const srcBitrate = resolveSourceBitrateBps(meta);
   const fpsBoostModes: FpsBoostMode[] = ['off', 'blend-60', 'optical-flow-60', 'dup-60'];
@@ -99,301 +97,303 @@ export function ConfigWorkspace({
     meta.size > 0 ? Math.round(((plan.estimatedOutputBytes - meta.size) / meta.size) * 100) : 0;
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5">
-      {/* Compact Source File Bar */}
-      <div className="glass-panel rounded-2xl border border-white/[0.08] px-4 py-3.5 sm:px-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-cyan-300">
-              <FileVideo className="h-4 w-4" />
+    <div className="grid w-full items-start gap-6 lg:grid-cols-12 lg:gap-8">
+      {/* Left Column: Always-Visible Live Source Video Monitor */}
+      <div className="lg:sticky lg:top-20 lg:col-span-5">
+        <div className="glass-panel overflow-hidden rounded-3xl border border-white/[0.08] p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-cyan-400" />
+              <h2 className="font-display truncate text-sm font-semibold text-white">
+                {meta.name}
+              </h2>
+              {meta.isHdr && (
+                <span className="shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
+                  HDR
+                </span>
+              )}
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="font-display truncate text-sm font-semibold text-white">
-                  {meta.name}
-                </h2>
-                {meta.isHdr && (
-                  <span className="rounded-full bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
-                    HDR
-                  </span>
-                )}
-              </div>
-              <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
-                {meta.width}×{meta.height}
-                {meta.fps ? ` · ${meta.fps} fps` : ''}
-                {` · ${formatDuration(meta.duration)} · ${formatBytes(meta.size)}`}
-                {srcBitrate > 0 ? ` · ${formatMbps(srcBitrate)}` : ''}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowPreview((v) => !v)}
-              className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
-            >
-              {showPreview ? 'Hide' : 'Preview'}
-            </button>
             <button
               type="button"
               onClick={onChangeVideo}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
             >
               <RefreshCw className="h-3 w-3" />
               Change
             </button>
           </div>
-        </div>
 
-        {showPreview && (
-          <div className="mt-3.5 overflow-hidden rounded-xl border border-white/[0.08] bg-black">
+          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-black">
             <video
               src={previewUrl}
               controls
               playsInline
-              className="mx-auto max-h-72 w-full object-contain"
+              className="mx-auto max-h-[540px] w-full object-contain"
             />
           </div>
-        )}
+
+          <div className="mt-3.5 grid grid-cols-4 gap-2 font-mono text-[11px]">
+            <div className="rounded-xl border border-white/[0.06] bg-black/35 px-2.5 py-2 text-center">
+              <div className="text-white">
+                {meta.width}×{meta.height}
+              </div>
+              <div className="text-[10px] text-zinc-500">Size</div>
+            </div>
+            <div className="rounded-xl border border-white/[0.06] bg-black/35 px-2.5 py-2 text-center">
+              <div className="text-cyan-300">{meta.fps ? `${meta.fps} fps` : '—'}</div>
+              <div className="text-[10px] text-zinc-500">Rate</div>
+            </div>
+            <div className="rounded-xl border border-white/[0.06] bg-black/35 px-2.5 py-2 text-center">
+              <div className="text-white">{formatDuration(meta.duration)}</div>
+              <div className="text-[10px] text-zinc-500">Length</div>
+            </div>
+            <div className="rounded-xl border border-white/[0.06] bg-black/35 px-2.5 py-2 text-center">
+              <div className="text-white">{formatBytes(meta.size)}</div>
+              <div className="text-[10px] text-zinc-500">
+                {srcBitrate > 0 ? formatMbps(srcBitrate) : 'File'}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      {error && (
-        <div className="rounded-2xl border border-red-500/35 bg-red-500/10 px-4 py-3 text-sm text-red-200">
-          {error}
-        </div>
-      )}
+      {/* Right Column: Controls Studio */}
+      <div className="space-y-5 lg:col-span-7">
+        {error && (
+          <div className="rounded-2xl border border-red-500/35 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+            {error}
+          </div>
+        )}
 
-      {/* Clean Top Controls Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-full border border-white/10 bg-white/[0.03] p-1">
-          <button
-            type="button"
-            onClick={switchToUltra}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-              studioMode === 'ultra'
-                ? 'bg-white/10 text-white ring-1 ring-white/15'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <Crown className="h-3.5 w-3.5 text-cyan-300" />
-            Ultra Max
-          </button>
-          <button
-            type="button"
-            onClick={() => setStudioMode('custom')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-              studioMode === 'custom'
-                ? 'bg-white/10 text-white ring-1 ring-white/15'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-300" />
-            Custom
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
+        {/* Top Switchers Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex rounded-full border border-white/10 bg-white/[0.03] p-1">
             <button
               type="button"
-              onClick={() => onChangeExecutionTarget('local')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                executionTarget === 'local'
-                  ? 'bg-white/10 text-white'
+              onClick={switchToUltra}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
+                studioMode === 'ultra'
+                  ? 'bg-white/10 text-white ring-1 ring-white/15'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <Monitor className="h-3.5 w-3.5 text-emerald-300" />
-              Local
+              <Crown className="h-3.5 w-3.5 text-cyan-300" />
+              Ultra Max
             </button>
             <button
               type="button"
-              onClick={() => onChangeExecutionTarget('cloud')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                executionTarget === 'cloud' && cloudHealth?.ok
-                  ? 'bg-fuchsia-500/20 text-fuchsia-100 ring-1 ring-fuchsia-400/40'
-                  : 'text-zinc-400 hover:text-cyan-200'
+              onClick={() => setStudioMode('custom')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
+                studioMode === 'custom'
+                  ? 'bg-white/10 text-white ring-1 ring-white/15'
+                  : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <Cloud className="h-3.5 w-3.5 text-fuchsia-300" />
-              {cloudHealth?.ok ? cloudHealth.gpuName : 'Cloud GPU'}
+              <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-300" />
+              Custom
             </button>
           </div>
-          {cloudHealth?.ok && (
-            <button
-              type="button"
-              onClick={onOpenCloudModal}
-              className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-zinc-400 hover:text-white"
-            >
-              Edit
-            </button>
-          )}
+
+          <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-full border border-white/10 bg-white/[0.03] p-1">
+              <button
+                type="button"
+                onClick={() => onChangeExecutionTarget('local')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                  executionTarget === 'local'
+                    ? 'bg-white/10 text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Monitor className="h-3.5 w-3.5 text-emerald-300" />
+                Local
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeExecutionTarget('cloud')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                  executionTarget === 'cloud' && cloudHealth?.ok
+                    ? 'bg-fuchsia-500/20 text-fuchsia-100 ring-1 ring-fuchsia-400/40'
+                    : 'text-zinc-400 hover:text-cyan-200'
+                }`}
+              >
+                <Cloud className="h-3.5 w-3.5 text-fuchsia-300" />
+                {cloudHealth?.ok ? cloudHealth.gpuName : 'Cloud GPU'}
+              </button>
+            </div>
+            {cloudHealth?.ok && (
+              <button
+                type="button"
+                onClick={onOpenCloudModal}
+                className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-zinc-400 hover:text-white"
+              >
+                Edit
+              </button>
+            )}
+          </div>
         </div>
-      </div>
 
-      {studioMode === 'ultra' ? (
-        /* Clean, Minimal One-Click Ultra Max Card */
-        <div className="glass-panel relative overflow-hidden rounded-3xl border border-white/10 p-6 sm:p-8">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-300/75 to-fuchsia-400/75" />
+        {studioMode === 'ultra' ? (
+          /* Clean One-Click Ultra Max Studio Panel */
+          <div className="glass-panel relative overflow-hidden rounded-3xl border border-white/10 p-6 sm:p-8">
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-300/75 to-fuchsia-400/75" />
 
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-display text-2xl font-bold tracking-tight text-white">
-                TikTok Ultra Max
-              </h3>
-              <span className="font-mono text-xs text-zinc-400">
-                {!plan.willReencode
-                  ? 'Lossless pass'
-                  : plan.primaryEngine === 'cloud'
-                    ? `Cloud · ${cloudHealth?.gpuName ?? 'GPU'}`
-                    : plan.primaryEngine === 'webcodecs'
-                      ? 'GPU WebCodecs'
-                      : 'Local FFmpeg'}
-              </span>
-            </div>
-
-            {/* 4 Essential Spec Tiles */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-2xl border border-white/[0.07] bg-black/35 p-3.5">
-                <div className="text-[11px] text-zinc-500">Resolution</div>
-                <div className="mt-1 font-mono text-sm font-bold text-white">
-                  {plan.targetWidth}×{plan.targetHeight}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-white/[0.07] bg-black/35 p-3.5">
-                <div className="text-[11px] text-zinc-500">Frame Rate</div>
-                <div className="mt-1 font-mono text-sm font-bold text-cyan-300">
-                  {plan.willBoostFps
-                    ? `${meta.fps ?? 'Src'} → 60 fps`
-                    : meta.fps
-                      ? `${meta.fps} fps`
-                      : '60 fps'}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-white/[0.07] bg-black/35 p-3.5">
-                <div className="text-[11px] text-zinc-500">Quality</div>
-                <div className="mt-1 font-mono text-sm font-bold text-white">
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-display text-2xl font-bold tracking-tight text-white">
+                  TikTok Ultra Max
+                </h3>
+                <span className="font-mono text-xs text-zinc-400">
                   {!plan.willReencode
-                    ? 'Lossless'
-                    : plan.primaryEngine === 'ffmpeg' || plan.primaryEngine === 'cloud'
-                      ? 'CRF 16'
-                      : formatMbps(plan.targetVideoBitrateBps ?? 16_000_000)}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-white/[0.07] bg-black/35 p-3.5">
-                <div className="text-[11px] text-zinc-500">Patch</div>
-                <div className="mt-1 font-display text-sm font-bold text-fuchsia-300">
-                  {PATCH_MODE_INFO[settings.patchMode].label.replace(' Patch', '')}
-                </div>
-              </div>
-            </div>
-
-            {/* Clean HD Clarity Enhance Toggle */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-4 py-3">
-              <div>
-                <div className="text-xs font-semibold text-white">HD Clarity Enhance</div>
-                <div className="text-[11px] text-zinc-400">
-                  {settings.enhanceQuality
-                    ? plan.willUpscale
-                      ? 'Upscale to 1080p · Sharpen · Denoise · Vibrance'
-                      : 'Sharpen edges · Denoise grain · Vibrance pop'
-                    : 'Off · Keeps original pixels untouched'}
-                </div>
-              </div>
-              <div className="inline-flex rounded-full border border-white/10 bg-black/50 p-0.5 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => update('enhanceQuality', true)}
-                  className={`rounded-full px-3 py-1 font-semibold transition ${
-                    settings.enhanceQuality
-                      ? 'bg-cyan-400/20 text-cyan-200'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  On
-                </button>
-                <button
-                  type="button"
-                  onClick={() => update('enhanceQuality', false)}
-                  className={`rounded-full px-3 py-1 font-semibold transition ${
-                    !settings.enhanceQuality
-                      ? 'bg-white/10 text-white'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  Off (Lossless)
-                </button>
-              </div>
-            </div>
-
-            {/* Compact 60 FPS Toggle ONLY when source < 58 fps */}
-            {isBelow60Fps && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-4 py-3">
-                <span className="text-xs font-medium text-zinc-300">
-                  60 FPS interpolation
+                    ? 'Lossless pass'
+                    : plan.primaryEngine === 'cloud'
+                      ? `Cloud · ${cloudHealth?.gpuName ?? 'GPU'}`
+                      : plan.primaryEngine === 'webcodecs'
+                        ? 'GPU WebCodecs'
+                        : 'Local FFmpeg'}
                 </span>
+              </div>
+
+              {/* 4 Output Spec Tiles */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-2xl border border-white/[0.07] bg-black/35 p-4">
+                  <div className="text-[11px] text-zinc-500">Output</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-white">
+                    {plan.targetWidth}×{plan.targetHeight}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/[0.07] bg-black/35 p-4">
+                  <div className="text-[11px] text-zinc-500">Frame Rate</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-cyan-300">
+                    {plan.willBoostFps
+                      ? `${meta.fps ?? 'Src'} → 60 fps`
+                      : meta.fps
+                        ? `${meta.fps} fps`
+                        : '60 fps'}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/[0.07] bg-black/35 p-4">
+                  <div className="text-[11px] text-zinc-500">Quality</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-white">
+                    {!plan.willReencode
+                      ? 'Lossless'
+                      : plan.primaryEngine === 'cloud'
+                        ? 'NVENC CQ 19'
+                        : plan.primaryEngine === 'ffmpeg'
+                          ? 'CRF 18'
+                          : formatMbps(plan.targetVideoBitrateBps ?? 14_000_000)}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/[0.07] bg-black/35 p-4">
+                  <div className="text-[11px] text-zinc-500">Patch</div>
+                  <div className="mt-1 font-display text-sm font-bold text-fuchsia-300">
+                    {PATCH_MODE_INFO[settings.patchMode].label.replace(' Patch', '')}
+                  </div>
+                </div>
+              </div>
+
+              {/* HD Clarity Enhance Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-4 py-3.5">
+                <div>
+                  <div className="text-xs font-semibold text-white">HD Clarity Enhance</div>
+                  <div className="text-[11px] text-zinc-400">
+                    {settings.enhanceQuality
+                      ? plan.willUpscale
+                        ? 'Upscale to 1080p · Sharpen · Contrast & Vibrance'
+                        : 'Luma edge sharpen · Micro-contrast & Vibrance'
+                      : 'Off · Keeps original pixels untouched'}
+                  </div>
+                </div>
                 <div className="inline-flex rounded-full border border-white/10 bg-black/50 p-0.5 text-[11px]">
                   <button
                     type="button"
-                    onClick={() => update('fpsBoost', 'blend-60')}
-                    className={`rounded-full px-3 py-1 font-semibold transition ${
-                      settings.fpsBoost === 'blend-60'
+                    onClick={() => update('enhanceQuality', true)}
+                    className={`rounded-full px-3.5 py-1 font-semibold transition ${
+                      settings.enhanceQuality
                         ? 'bg-cyan-400/20 text-cyan-200'
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
-                    Frame Blend (Fast)
+                    On
                   </button>
                   <button
                     type="button"
-                    onClick={() => update('fpsBoost', 'optical-flow-60')}
-                    className={`rounded-full px-3 py-1 font-semibold transition ${
-                      settings.fpsBoost === 'optical-flow-60'
-                        ? 'bg-cyan-400/20 text-cyan-200'
+                    onClick={() => update('enhanceQuality', false)}
+                    className={`rounded-full px-3.5 py-1 font-semibold transition ${
+                      !settings.enhanceQuality
+                        ? 'bg-white/10 text-white'
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
-                    Optical Flow
+                    Off (Lossless)
                   </button>
                 </div>
               </div>
-            )}
 
-            {plan.warnings.length > 0 && (
-              <div className="space-y-2">
-                {plan.warnings.map((w, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-start gap-2.5 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3.5 text-xs text-amber-200"
-                  >
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                    <span>{w}</span>
+              {/* 60 FPS Toggle ONLY when source < 58 fps */}
+              {isBelow60Fps && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-4 py-3.5">
+                  <span className="text-xs font-semibold text-white">60 FPS Interpolation</span>
+                  <div className="inline-flex rounded-full border border-white/10 bg-black/50 p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => update('fpsBoost', 'blend-60')}
+                      className={`rounded-full px-3.5 py-1 font-semibold transition ${
+                        settings.fpsBoost === 'blend-60'
+                          ? 'bg-cyan-400/20 text-cyan-200'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      Frame Blend (Fast)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => update('fpsBoost', 'optical-flow-60')}
+                      className={`rounded-full px-3.5 py-1 font-semibold transition ${
+                        settings.fpsBoost === 'optical-flow-60'
+                          ? 'bg-cyan-400/20 text-cyan-200'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      Optical Flow
+                    </button>
                   </div>
-                ))}
-              </div>
-            )}
+                </div>
+              )}
 
-            <button
-              type="button"
-              onClick={onStart}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-cyan-300 via-sky-300 to-fuchsia-400 px-6 py-4 text-sm font-bold text-zinc-950 shadow-[0_12px_36px_-10px_rgba(34,211,238,0.55)] transition hover:brightness-110 active:scale-[0.99]"
-            >
-              Optimize for TikTok
-              <ArrowRight className="h-4 w-4" />
-            </button>
+              {plan.warnings.length > 0 && (
+                <div className="space-y-2">
+                  {plan.warnings.map((w, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-start gap-2.5 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3.5 text-xs text-amber-200"
+                    >
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                      <span>{w}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={onStart}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-cyan-300 via-sky-300 to-fuchsia-400 px-6 py-4 text-sm font-bold text-zinc-950 shadow-[0_12px_36px_-10px_rgba(34,211,238,0.55)] transition hover:brightness-110 active:scale-[0.99]"
+              >
+                Optimize for TikTok
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-        </div>
-      ) : (
-        /* Clean Custom Studio Grid */
-        <div className="grid gap-5 lg:grid-cols-12">
-          <div className="space-y-5 lg:col-span-7">
+        ) : (
+          /* Clean Custom Studio Controls */
+          <div className="space-y-4">
             {/* Presets */}
             <section className="glass-panel rounded-3xl border border-white/[0.08] p-5">
-              <div className="mb-3.5 flex items-center justify-between">
+              <div className="mb-3 flex items-center justify-between">
                 <h3 className="font-display text-sm font-semibold text-white">Preset</h3>
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
                   <input
@@ -406,7 +406,7 @@ export function ConfigWorkspace({
                 </label>
               </div>
 
-              <div className="grid gap-2">
+              <div className="grid gap-2 sm:grid-cols-2">
                 {PRESET_DEFINITIONS.map((preset) => {
                   const selected = settings.preset === preset.id;
                   return (
@@ -428,11 +428,11 @@ export function ConfigWorkspace({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-display text-sm font-semibold text-white">
+                        <span className="font-display text-xs font-semibold text-white">
                           {preset.name}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 font-mono text-[9px] font-semibold ${
+                          className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[9px] font-semibold ${
                             selected
                               ? 'bg-cyan-400/20 text-cyan-200'
                               : 'bg-white/[0.06] text-zinc-400'
@@ -441,7 +441,9 @@ export function ConfigWorkspace({
                           {preset.badge}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[11px] text-zinc-400">{preset.tagline}</p>
+                      <p className="mt-1 line-clamp-1 text-[11px] text-zinc-400">
+                        {preset.tagline}
+                      </p>
                     </button>
                   );
                 })}
@@ -468,76 +470,72 @@ export function ConfigWorkspace({
               )}
             </section>
 
-            {/* 60 FPS Boost */}
-            <section className="glass-panel rounded-3xl border border-white/[0.08] p-5">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-semibold text-white">60 FPS Boost</h3>
-                {meta.fps !== null && (
-                  <span className="font-mono text-[11px] text-zinc-400">
-                    Source: {meta.fps} fps
-                  </span>
-                )}
-              </div>
+            {/* 60 FPS + Container Patch side-by-side on desktop */}
+            <div className="grid gap-4 xl:grid-cols-2">
+              <section className="glass-panel rounded-3xl border border-white/[0.08] p-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="font-display text-sm font-semibold text-white">60 FPS Boost</h3>
+                  {meta.fps !== null && (
+                    <span className="font-mono text-[11px] text-zinc-500">{meta.fps} fps</span>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  {fpsBoostModes.map((mode) => {
+                    const info = FPS_BOOST_INFO[mode];
+                    const selected = settings.fpsBoost === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => update('fpsBoost', mode)}
+                        className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-left transition ${
+                          selected
+                            ? 'border-sky-400/70 bg-sky-400/[0.09]'
+                            : 'border-white/[0.07] bg-black/30 hover:border-white/15'
+                        }`}
+                      >
+                        <span className="text-xs font-semibold text-white">{info.label}</span>
+                        <span className="font-mono text-[10px] text-zinc-500">{info.speed}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
 
-              <div className="grid gap-2 sm:grid-cols-2">
-                {fpsBoostModes.map((mode) => {
-                  const info = FPS_BOOST_INFO[mode];
-                  const selected = settings.fpsBoost === mode;
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => update('fpsBoost', mode)}
-                      className={`rounded-2xl border p-3 text-left transition ${
-                        selected
-                          ? 'border-sky-400/70 bg-sky-400/[0.09]'
-                          : 'border-white/[0.07] bg-black/30 hover:border-white/15'
-                      }`}
-                    >
-                      <div className="text-xs font-semibold text-white">{info.label}</div>
-                      <div className="mt-0.5 font-mono text-[10px] text-zinc-500">{info.speed}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Container Patch */}
-            <section className="glass-panel rounded-3xl border border-white/[0.08] p-5">
-              <h3 className="font-display mb-3 text-sm font-semibold text-white">
-                TikTok Container Patch
-              </h3>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {patchModes.map((mode) => {
-                  const info = PATCH_MODE_INFO[mode];
-                  const selected = settings.patchMode === mode;
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => update('patchMode', mode)}
-                      className={`rounded-2xl border p-3 text-left transition ${
-                        selected
-                          ? 'border-fuchsia-400/70 bg-fuchsia-400/[0.09]'
-                          : 'border-white/[0.07] bg-black/30 hover:border-white/15'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
+              <section className="glass-panel rounded-3xl border border-white/[0.08] p-5">
+                <h3 className="font-display mb-3 text-sm font-semibold text-white">
+                  Container Patch
+                </h3>
+                <div className="grid gap-2">
+                  {patchModes.map((mode) => {
+                    const info = PATCH_MODE_INFO[mode];
+                    const selected = settings.patchMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => update('patchMode', mode)}
+                        className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-left transition ${
+                          selected
+                            ? 'border-fuchsia-400/70 bg-fuchsia-400/[0.09]'
+                            : 'border-white/[0.07] bg-black/30 hover:border-white/15'
+                        }`}
+                      >
                         <span className="text-xs font-semibold text-white">{info.label}</span>
                         <span className="font-mono text-[9px] text-zinc-400">{info.badge}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
 
-            {/* Fine-Tune */}
+            {/* Advanced Accordion */}
             <section className="glass-panel rounded-3xl border border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setShowAdvanced((v) => !v)}
-                className="flex w-full items-center justify-between p-5 text-left"
+                className="flex w-full items-center justify-between px-5 py-4 text-left"
               >
                 <span className="font-display text-sm font-semibold text-white">Advanced</span>
                 {showAdvanced ? (
@@ -549,16 +547,16 @@ export function ConfigWorkspace({
 
               {showAdvanced && (
                 <div className="space-y-4 border-t border-white/[0.07] p-5">
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-4">
                     <div>
-                      <label className="mb-1 block text-xs text-zinc-400">Max Resolution</label>
+                      <label className="mb-1 block text-xs text-zinc-400">Max Res</label>
                       <select
                         value={settings.resolutionCap}
                         onChange={(e) => update('resolutionCap', e.target.value as ResolutionCap)}
                         className="w-full rounded-xl border border-white/10 bg-black/50 px-3 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
                       >
                         <option value="1080">1080p</option>
-                        <option value="2160">4K (2160p)</option>
+                        <option value="2160">4K</option>
                         <option value="720">720p</option>
                         <option value="source">Source</option>
                       </select>
@@ -584,9 +582,9 @@ export function ConfigWorkspace({
                         onChange={(e) => update('codec', e.target.value as VideoCodecChoice)}
                         className="w-full rounded-xl border border-white/10 bg-black/50 px-3 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
                       >
-                        <option value="auto">Auto (HEVC / H.264)</option>
+                        <option value="auto">Auto</option>
                         <option value="avc">H.264</option>
-                        <option value="hevc">H.265 / HEVC</option>
+                        <option value="hevc">HEVC</option>
                       </select>
                     </div>
 
@@ -599,18 +597,18 @@ export function ConfigWorkspace({
                         }
                         className="w-full rounded-xl border border-white/10 bg-black/50 px-3 py-2 text-xs text-white focus:border-cyan-400 focus:outline-none"
                       >
-                        <option value={128}>128 kbps AAC</option>
-                        <option value={192}>192 kbps AAC</option>
-                        <option value={256}>256 kbps AAC</option>
+                        <option value={128}>128k AAC</option>
+                        <option value={192}>192k AAC</option>
+                        <option value={256}>256k AAC</option>
                       </select>
                     </div>
                   </div>
 
-                  <div className="space-y-2.5 rounded-2xl border border-white/[0.07] bg-black/40 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-black/40 p-3.5">
                     <div className="flex flex-wrap gap-1.5">
                       {(
                         [
-                          ['ultra-crf', 'CRF 16'],
+                          ['ultra-crf', 'CQ 19 / CRF 18'],
                           ['smart', 'Smart 3.8M'],
                           ['vbv-7m', '7M VBV'],
                           ['manual', 'Manual'],
@@ -633,13 +631,7 @@ export function ConfigWorkspace({
                     </div>
 
                     {settings.bitrateMode === 'manual' && (
-                      <div>
-                        <div className="flex justify-between text-xs">
-                          <span className="text-zinc-400">Bitrate</span>
-                          <span className="font-mono text-cyan-300">
-                            {settings.manualBitrateMbps.toFixed(1)} Mbps
-                          </span>
-                        </div>
+                      <div className="flex min-w-[180px] flex-1 items-center gap-3">
                         <input
                           type="range"
                           min={1}
@@ -647,34 +639,17 @@ export function ConfigWorkspace({
                           step={0.5}
                           value={settings.manualBitrateMbps}
                           onChange={(e) => update('manualBitrateMbps', Number(e.target.value))}
-                          className="mt-1.5 w-full accent-cyan-400"
+                          className="w-full accent-cyan-400"
                         />
+                        <span className="shrink-0 font-mono text-xs text-cyan-300">
+                          {settings.manualBitrateMbps.toFixed(1)}M
+                        </span>
                       </div>
                     )}
                   </div>
 
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2.5 text-xs text-zinc-300">
-                      <input
-                        type="checkbox"
-                        checked={settings.skipIfAlreadyOptimal}
-                        onChange={(e) => update('skipIfAlreadyOptimal', e.target.checked)}
-                        className="h-3.5 w-3.5 rounded accent-cyan-400"
-                      />
-                      Skip if already optimal
-                    </label>
-
-                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2.5 text-xs text-zinc-300">
-                      <input
-                        type="checkbox"
-                        checked={settings.keepSmallerOriginal}
-                        onChange={(e) => update('keepSmallerOriginal', e.target.checked)}
-                        className="h-3.5 w-3.5 rounded accent-cyan-400"
-                      />
-                      Keep original if smaller
-                    </label>
-
-                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2.5 text-xs text-zinc-300">
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2 text-xs text-zinc-300">
                       <input
                         type="checkbox"
                         checked={settings.enhanceQuality}
@@ -684,110 +659,82 @@ export function ConfigWorkspace({
                       HD Clarity Enhance
                     </label>
 
-                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2.5 text-xs text-zinc-300">
+                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2 text-xs text-zinc-300">
+                      <input
+                        type="checkbox"
+                        checked={settings.skipIfAlreadyOptimal}
+                        onChange={(e) => update('skipIfAlreadyOptimal', e.target.checked)}
+                        className="h-3.5 w-3.5 rounded accent-cyan-400"
+                      />
+                      Skip if optimal
+                    </label>
+
+                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2 text-xs text-zinc-300">
+                      <input
+                        type="checkbox"
+                        checked={settings.keepSmallerOriginal}
+                        onChange={(e) => update('keepSmallerOriginal', e.target.checked)}
+                        className="h-3.5 w-3.5 rounded accent-cyan-400"
+                      />
+                      Keep smaller
+                    </label>
+
+                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2 text-xs text-zinc-300">
                       <input
                         type="checkbox"
                         checked={settings.forceHdrTonemap}
                         onChange={(e) => update('forceHdrTonemap', e.target.checked)}
                         className="h-3.5 w-3.5 rounded accent-cyan-400"
                       />
-                      HDR → SDR tonemap
+                      HDR → SDR
                     </label>
 
-                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2.5 text-xs text-zinc-300">
+                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2 text-xs text-zinc-300">
                       <input
                         type="checkbox"
                         checked={settings.preferFfmpeg}
                         onChange={(e) => update('preferFfmpeg', e.target.checked)}
                         className="h-3.5 w-3.5 rounded accent-cyan-400"
                       />
-                      Use FFmpeg.wasm
+                      Force FFmpeg
                     </label>
                   </div>
                 </div>
               )}
             </section>
-          </div>
 
-          {/* Compact Sticky Summary */}
-          <aside className="lg:col-span-5">
-            <div className="glass-panel sticky top-20 space-y-4 rounded-3xl border border-white/[0.09] p-5">
-              <div className="flex items-center justify-between">
-                <h3 className="font-display text-sm font-semibold text-white">Summary</h3>
-                <span className="font-mono text-[11px] text-zinc-400">
-                  {plan.willReencode
-                    ? plan.primaryEngine === 'cloud'
-                      ? 'Cloud GPU'
-                      : plan.primaryEngine === 'webcodecs'
-                        ? 'GPU WebCodecs'
-                        : 'FFmpeg.wasm'
-                    : 'Lossless'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-2xl border border-white/[0.06] bg-black/35 p-3">
-                  <div className="text-[11px] text-zinc-500">Resolution</div>
-                  <div className="mt-0.5 font-mono text-sm font-semibold text-white">
+            {/* Bottom Action Bar */}
+            <div className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-white/10 p-4 sm:px-6">
+              <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
+                <div>
+                  <span className="text-zinc-500">Out </span>
+                  <span className="font-semibold text-white">
                     {plan.targetWidth}×{plan.targetHeight}
-                  </div>
+                  </span>
                 </div>
-
-                <div className="rounded-2xl border border-white/[0.06] bg-black/35 p-3">
-                  <div className="text-[11px] text-zinc-500">Bitrate</div>
-                  <div className="mt-0.5 font-mono text-sm font-semibold text-white">
-                    {plan.willReencode && plan.targetVideoBitrateBps
-                      ? settings.bitrateMode === 'ultra-crf' &&
-                        (plan.primaryEngine === 'ffmpeg' || plan.primaryEngine === 'cloud')
-                        ? 'CRF 16'
-                        : formatMbps(plan.targetVideoBitrateBps)
-                      : 'Original'}
-                  </div>
-                </div>
-
-                <div className="col-span-2 flex items-center justify-between rounded-2xl border border-white/[0.06] bg-black/35 p-3">
-                  <div>
-                    <div className="text-[11px] text-zinc-500">Est. Size</div>
-                    <div className="mt-0.5 font-mono text-base font-bold text-white">
-                      ~{formatBytes(plan.estimatedOutputBytes)}
-                    </div>
-                  </div>
-                  <span
-                    className={`font-mono text-sm font-semibold ${
-                      estDeltaPct <= 0 ? 'text-emerald-300' : 'text-cyan-200'
-                    }`}
-                  >
-                    {estDeltaPct <= 0 ? `${estDeltaPct}%` : `+${estDeltaPct}%`}
+                <div>
+                  <span className="text-zinc-500">Est </span>
+                  <span className="font-semibold text-white">
+                    ~{formatBytes(plan.estimatedOutputBytes)}
+                  </span>{' '}
+                  <span className={estDeltaPct <= 0 ? 'text-emerald-300' : 'text-cyan-200'}>
+                    ({estDeltaPct <= 0 ? `${estDeltaPct}%` : `+${estDeltaPct}%`})
                   </span>
                 </div>
               </div>
 
-              {plan.warnings.length > 0 && (
-                <div className="space-y-2">
-                  {plan.warnings.map((w, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-start gap-2 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-200"
-                    >
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                      <span>{w}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
               <button
                 type="button"
                 onClick={onStart}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-cyan-300 via-sky-300 to-fuchsia-400 px-5 py-3.5 text-sm font-bold text-zinc-950 shadow-[0_12px_32px_-10px_rgba(34,211,238,0.55)] transition hover:brightness-110 active:scale-[0.99]"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-cyan-300 via-sky-300 to-fuchsia-400 px-7 py-3 text-sm font-bold text-zinc-950 shadow-[0_12px_32px_-10px_rgba(34,211,238,0.55)] transition hover:brightness-110 active:scale-[0.99]"
               >
                 Start Export
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
-          </aside>
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
