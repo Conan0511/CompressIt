@@ -209,6 +209,7 @@ def _build_ffmpeg_command(
     target_bps = max(250_000, int(opts.get("targetVideoBitrateBps") or 8_500_000))
     audio_kbps = int(opts.get("audioBitrateKbps") or 192)
     has_audio = bool(opts.get("hasAudio", True))
+    enhance_quality = bool(opts.get("enhanceQuality", False))
     tonemap_hdr = bool(opts.get("tonemapHdr", False))
     is_hdr_source = bool(opts.get("isHdrSource", False))
     color_primaries = opts.get("colorPrimaries")
@@ -238,8 +239,12 @@ def _build_ffmpeg_command(
         filters.append(
             "zscale=p=bt709:t=bt709:m=bt709:r=limited:dither=error_diffusion,format=yuv420p"
         )
-    else:
-        filters.append("format=yuv420p")
+
+    if enhance_quality:
+        # Clean HD upgrade: subtle denoise -> crisp luma edge sharpening -> subtle vibrance pop
+        filters.append("hqdn3d=1.2:1.2:2:2,unsharp=5:5:0.75:5:5:0.0,vibrance=intensity=0.12")
+
+    filters.append("format=yuv420p")
 
     cmd: list[str] = [
         "ffmpeg",

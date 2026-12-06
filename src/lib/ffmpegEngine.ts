@@ -60,6 +60,7 @@ export interface FfmpegEncodeParams {
   targetVideoBitrateBps: number;
   audioBitrateKbps: number;
   hasAudio: boolean;
+  enhanceQuality: boolean;
   tonemapHdr: boolean;
   isHdrSource: boolean;
   colorPrimaries: string | null;
@@ -120,9 +121,13 @@ export async function encodeWithFfmpeg(params: FfmpegEncodeParams): Promise<Blob
       filters.push(
         'zscale=p=bt709:t=bt709:m=bt709:r=limited:dither=error_diffusion,format=yuv420p',
       );
-    } else {
-      filters.push('format=yuv420p');
     }
+
+    if (params.enhanceQuality) {
+      filters.push('hqdn3d=1.2:1.2:2:2,unsharp=5:5:0.75:5:5:0.0,vibrance=intensity=0.12');
+    }
+
+    filters.push('format=yuv420p');
 
     const args: string[] = ['-hide_banner', '-y', '-i', inName, '-map', '0:v:0'];
 

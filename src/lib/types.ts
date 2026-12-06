@@ -80,6 +80,7 @@ export interface CompressSettings {
   targetSizeMb: number;
   bitrateMode: 'ultra-crf' | 'smart' | 'vbv-7m' | 'manual' | 'target-size';
   audioBitrateKbps: AudioBitrateChoice;
+  enhanceQuality: boolean;
   forceHdrTonemap: boolean;
   preferFfmpeg: boolean;
   patchMode: ContainerPatchMode;
@@ -100,6 +101,8 @@ export interface PipelinePlan {
   targetWidth: number;
   targetHeight: number;
   willDownscale: boolean;
+  willUpscale: boolean;
+  willEnhance: boolean;
   willBoostFps: boolean;
   willTonemapHdr: boolean;
   targetVideoBitrateBps: number | null;

@@ -132,6 +132,7 @@ export interface CloudEncodeParams {
   targetVideoBitrateBps: number;
   audioBitrateKbps: number;
   hasAudio: boolean;
+  enhanceQuality: boolean;
   tonemapHdr: boolean;
   isHdrSource: boolean;
   colorPrimaries: string | null;
@@ -285,6 +286,7 @@ async function encodeViaChunkedAsyncJob(
     targetVideoBitrateBps: params.targetVideoBitrateBps,
     audioBitrateKbps: params.audioBitrateKbps,
     hasAudio: params.hasAudio,
+    enhanceQuality: params.enhanceQuality,
     tonemapHdr: params.tonemapHdr,
     isHdrSource: params.isHdrSource,
     colorPrimaries: params.colorPrimaries,

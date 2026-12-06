@@ -292,6 +292,44 @@ export function ConfigWorkspace({
               </div>
             </div>
 
+            {/* Clean HD Clarity Enhance Toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-4 py-3">
+              <div>
+                <div className="text-xs font-semibold text-white">HD Clarity Enhance</div>
+                <div className="text-[11px] text-zinc-400">
+                  {settings.enhanceQuality
+                    ? plan.willUpscale
+                      ? 'Upscale to 1080p · Sharpen · Denoise · Vibrance'
+                      : 'Sharpen edges · Denoise grain · Vibrance pop'
+                    : 'Off · Keeps original pixels untouched'}
+                </div>
+              </div>
+              <div className="inline-flex rounded-full border border-white/10 bg-black/50 p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => update('enhanceQuality', true)}
+                  className={`rounded-full px-3 py-1 font-semibold transition ${
+                    settings.enhanceQuality
+                      ? 'bg-cyan-400/20 text-cyan-200'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  On
+                </button>
+                <button
+                  type="button"
+                  onClick={() => update('enhanceQuality', false)}
+                  className={`rounded-full px-3 py-1 font-semibold transition ${
+                    !settings.enhanceQuality
+                      ? 'bg-white/10 text-white'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Off (Lossless)
+                </button>
+              </div>
+            </div>
+
             {/* Compact 60 FPS Toggle ONLY when source < 58 fps */}
             {isBelow60Fps && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-4 py-3">
@@ -634,6 +672,16 @@ export function ConfigWorkspace({
                         className="h-3.5 w-3.5 rounded accent-cyan-400"
                       />
                       Keep original if smaller
+                    </label>
+
+                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2.5 text-xs text-zinc-300">
+                      <input
+                        type="checkbox"
+                        checked={settings.enhanceQuality}
+                        onChange={(e) => update('enhanceQuality', e.target.checked)}
+                        className="h-3.5 w-3.5 rounded accent-cyan-400"
+                      />
+                      HD Clarity Enhance
                     </label>
 
                     <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2.5 text-xs text-zinc-300">

@@ -98,7 +98,7 @@ export async function runCompressionPipeline(params: {
         duration: meta.duration,
         targetWidth: plan.targetWidth,
         targetHeight: plan.targetHeight,
-        downscale: plan.willDownscale,
+        downscale: plan.willDownscale || plan.willUpscale,
         fpsCap: settings.fpsCap,
         fpsBoost: plan.willBoostFps ? settings.fpsBoost : 'off',
         sourceFps: meta.fps,
@@ -113,6 +113,7 @@ export async function runCompressionPipeline(params: {
         targetVideoBitrateBps: plan.targetVideoBitrateBps,
         audioBitrateKbps: settings.audioBitrateKbps,
         hasAudio: meta.hasAudio,
+        enhanceQuality: plan.willEnhance,
         tonemapHdr: plan.willTonemapHdr,
         isHdrSource: meta.isHdr,
         colorPrimaries: meta.colorPrimaries,
@@ -196,7 +197,7 @@ export async function runCompressionPipeline(params: {
           inputExt: getExtension(file.name),
           targetWidth: plan.targetWidth,
           targetHeight: plan.targetHeight,
-          downscale: plan.willDownscale,
+          downscale: plan.willDownscale || plan.willUpscale,
           fpsCap: settings.fpsCap,
           fpsBoost: plan.willBoostFps ? settings.fpsBoost : 'off',
           sourceFps: meta.fps,
@@ -211,6 +212,7 @@ export async function runCompressionPipeline(params: {
           targetVideoBitrateBps: plan.targetVideoBitrateBps,
           audioBitrateKbps: settings.audioBitrateKbps,
           hasAudio: meta.hasAudio,
+          enhanceQuality: plan.willEnhance,
           tonemapHdr: plan.willTonemapHdr,
           isHdrSource: meta.isHdr,
           colorPrimaries: meta.colorPrimaries,
@@ -245,7 +247,7 @@ export async function runCompressionPipeline(params: {
         inputExt: getExtension(file.name),
         targetWidth: plan.targetWidth,
         targetHeight: plan.targetHeight,
-        downscale: plan.willDownscale,
+        downscale: plan.willDownscale || plan.willUpscale,
         fpsCap: settings.fpsCap,
         fpsBoost: plan.willBoostFps ? settings.fpsBoost : 'off',
         sourceFps: meta.fps,
@@ -260,6 +262,7 @@ export async function runCompressionPipeline(params: {
         targetVideoBitrateBps: plan.targetVideoBitrateBps,
         audioBitrateKbps: settings.audioBitrateKbps,
         hasAudio: meta.hasAudio,
+        enhanceQuality: plan.willEnhance,
         tonemapHdr: plan.willTonemapHdr,
         isHdrSource: meta.isHdr,
         colorPrimaries: meta.colorPrimaries,
@@ -279,11 +282,13 @@ export async function runCompressionPipeline(params: {
       keptOriginalVideo = false;
     }
 
-    // Post-encode size guard: never bloat an already-smaller MP4 when no resize/HDR/FPS conversion was required
+    // Post-encode size guard: never bloat an already-smaller MP4 when no resize/HDR/FPS/enhance conversion was required
     if (
       settings.keepSmallerOriginal &&
       isMp4 &&
       !plan.willDownscale &&
+      !plan.willUpscale &&
+      !plan.willEnhance &&
       !plan.willTonemapHdr &&
       !plan.willBoostFps &&
       workingBlob.size >= file.size

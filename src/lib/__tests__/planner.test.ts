@@ -49,27 +49,40 @@ describe('computePixelAreaBitrateCap', () => {
 describe('computeTargetDimensions', () => {
   it('downscales 4K vertical video cleanly to 1080x1920', () => {
     const res = computeTargetDimensions(2160, 3840, '1080');
-    expect(res).toEqual({ width: 1080, height: 1920, downscaled: true });
+    expect(res).toEqual({ width: 1080, height: 1920, downscaled: true, upscaled: false });
   });
 
-  it('never upscales smaller 720p video when cap is 1080', () => {
-    const res = computeTargetDimensions(720, 1280, '1080');
-    expect(res).toEqual({ width: 720, height: 1280, downscaled: false });
+  it('never upscales smaller 720p video by default, but upscales to 1080p when HD Enhance is enabled', () => {
+    const normal = computeTargetDimensions(720, 1280, '1080', false);
+    expect(normal).toEqual({ width: 720, height: 1280, downscaled: false, upscaled: false });
+
+    const enhanced = computeTargetDimensions(720, 1280, '1080', true);
+    expect(enhanced).toEqual({ width: 1080, height: 1920, downscaled: false, upscaled: true });
   });
 });
 
 describe('computeTargetVideoBitrateBps & buildPipelinePlan', () => {
-  it('TikTok Ultra Max preserves high-bitrate 1080p60 SDR MP4 losslessly, auto-boosts 30fps, and tonemaps HDR at CRF 16', () => {
+  it('TikTok Ultra Max runs HD Clarity Enhance by default, and preserves losslessly when enhanceQuality is toggled off', () => {
     const ultra = createSettingsForPreset('tiktok-ultra-max');
 
-    // 1. High-bitrate (22 Mbps) 1080p60 SDR MP4 -> 100% lossless copy, no lag cap
+    // 1. Default Ultra Max has HD Clarity Enhance ON -> upgrades even 1080p60 MP4 at CRF 16
     const highBitrate60: VideoMetadata = {
       ...BASE_META,
       size: 55_000_000,
       videoBitrate: 22_000_000,
       containerBitrate: 22_500_000,
     };
-    const losslessPlan = buildPipelinePlan(highBitrate60, ultra, GPU_CAPS);
+    const enhancePlan = buildPipelinePlan(highBitrate60, ultra, GPU_CAPS);
+    expect(enhancePlan.willReencode).toBe(true);
+    expect(enhancePlan.willEnhance).toBe(true);
+    expect(enhancePlan.primaryEngine).toBe('ffmpeg');
+
+    // 1b. With HD Clarity Enhance OFF -> 100% lossless copy, no lag cap
+    const losslessPlan = buildPipelinePlan(
+      highBitrate60,
+      { ...ultra, enhanceQuality: false },
+      GPU_CAPS,
+    );
     expect(losslessPlan.willReencode).toBe(false);
     expect(losslessPlan.willBoostFps).toBe(false);
     expect(losslessPlan.warnings).toHaveLength(0);
@@ -221,8 +234,14 @@ describe('computeTargetVideoBitrateBps & buildPipelinePlan', () => {
     expect(cloudPlan.primaryEngine).toBe('cloud');
     expect(cloudPlan.steps.some((s) => s.engine === 'cloud')).toBe(true);
 
-    // Already clean 1080p60 SDR MP4 -> stays local lossless passthrough (no wasted upload!)
-    const losslessPlan = buildPipelinePlan(BASE_META, ultra, GPU_CAPS, 'cloud', cloudHealth);
+    // Already clean 1080p60 SDR MP4 with enhanceQuality OFF -> stays local lossless passthrough
+    const losslessPlan = buildPipelinePlan(
+      BASE_META,
+      { ...ultra, enhanceQuality: false },
+      GPU_CAPS,
+      'cloud',
+      cloudHealth,
+    );
     expect(losslessPlan.willReencode).toBe(false);
     expect(losslessPlan.primaryEngine).toBe('none');
   });

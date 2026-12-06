@@ -41,6 +41,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       targetSizeMb: 60,
       bitrateMode: 'ultra-crf',
       audioBitrateKbps: 256,
+      enhanceQuality: true,
       forceHdrTonemap: false,
       preferFfmpeg: false,
       patchMode: 'silent-tail',
@@ -65,6 +66,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       targetSizeMb: 28,
       bitrateMode: 'manual',
       audioBitrateKbps: 256,
+      enhanceQuality: false,
       forceHdrTonemap: false,
       preferFfmpeg: false,
       patchMode: 'silent-tail',
@@ -89,6 +91,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       targetSizeMb: 18,
       bitrateMode: 'smart',
       audioBitrateKbps: 192,
+      enhanceQuality: false,
       forceHdrTonemap: false,
       preferFfmpeg: false,
       patchMode: 'silent-tail',
@@ -113,6 +116,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       targetSizeMb: 20,
       bitrateMode: 'vbv-7m',
       audioBitrateKbps: 128,
+      enhanceQuality: false,
       forceHdrTonemap: true,
       preferFfmpeg: true,
       patchMode: 'silent-tail',
@@ -137,6 +141,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       targetSizeMb: 45,
       bitrateMode: 'manual',
       audioBitrateKbps: 256,
+      enhanceQuality: false,
       forceHdrTonemap: false,
       preferFfmpeg: false,
       patchMode: 'silent-tail',
@@ -161,6 +166,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       targetSizeMb: 10,
       bitrateMode: 'target-size',
       audioBitrateKbps: 128,
+      enhanceQuality: false,
       forceHdrTonemap: false,
       preferFfmpeg: false,
       patchMode: 'none',
@@ -185,6 +191,7 @@ export const PRESET_DEFINITIONS: PresetDefinition[] = [
       targetSizeMb: 15,
       bitrateMode: 'manual',
       audioBitrateKbps: 192,
+      enhanceQuality: false,
       forceHdrTonemap: false,
       preferFfmpeg: false,
       patchMode: 'silent-tail',
@@ -296,12 +303,13 @@ export function computeTargetDimensions(
   width: number,
   height: number,
   cap: ResolutionCap,
-): { width: number; height: number; downscaled: boolean } {
+  allowUpscaleTo1080 = false,
+): { width: number; height: number; downscaled: boolean; upscaled: boolean } {
   if (width <= 0 || height <= 0) {
-    return { width: 1080, height: 1920, downscaled: false };
+    return { width: 1080, height: 1920, downscaled: false, upscaled: false };
   }
   if (cap === 'source') {
-    return { width: roundEven(width), height: roundEven(height), downscaled: false };
+    return { width: roundEven(width), height: roundEven(height), downscaled: false, upscaled: false };
   }
 
   const maxShort = Number(cap);
@@ -309,8 +317,18 @@ export function computeTargetDimensions(
   const shortSide = Math.min(width, height);
   const longSide = Math.max(width, height);
 
+  if (allowUpscaleTo1080 && shortSide < 1080 && maxShort >= 1080) {
+    const upScale = 1080 / shortSide;
+    return {
+      width: roundEven(width * upScale),
+      height: roundEven(height * upScale),
+      downscaled: false,
+      upscaled: true,
+    };
+  }
+
   if (shortSide <= maxShort && longSide <= maxLong) {
-    return { width: roundEven(width), height: roundEven(height), downscaled: false };
+    return { width: roundEven(width), height: roundEven(height), downscaled: false, upscaled: false };
   }
 
   const scale = Math.min(maxShort / shortSide, maxLong / longSide);
@@ -318,6 +336,7 @@ export function computeTargetDimensions(
     width: roundEven(width * scale),
     height: roundEven(height * scale),
     downscaled: true,
+    upscaled: false,
   };
 }
 
@@ -384,10 +403,11 @@ export function buildPipelinePlan(
   executionTarget: ExecutionTarget = 'local',
   cloudHealth: CloudWorkerHealth | null = null,
 ): PipelinePlan {
-  const dims = computeTargetDimensions(meta.width, meta.height, settings.resolutionCap);
+  const willEnhance = Boolean(settings.enhanceQuality);
+  const dims = computeTargetDimensions(meta.width, meta.height, settings.resolutionCap, willEnhance);
   const alreadyHighFps = meta.fps !== null && meta.fps >= 58;
   const willBoostFps = settings.fpsBoost !== 'off' && !alreadyHighFps;
-  const effectiveReencode = settings.reencode || willBoostFps;
+  const effectiveReencode = settings.reencode || willBoostFps || willEnhance;
   const useCloud = executionTarget === 'cloud' && Boolean(cloudHealth?.ok);
 
   const targetVideoBitrateBps = effectiveReencode
@@ -451,17 +471,21 @@ export function buildPipelinePlan(
     isUltraMax &&
     isMp4 &&
     !dims.downscaled &&
+    !dims.upscaled &&
+    !willEnhance &&
     !willTonemapHdr &&
     !willBoostFps &&
     /avc|h264|hev|hvc|h265/i.test(meta.videoCodec ?? '')
   ) {
-    // Ultra Max: if it's already 1080p 60+ FPS SDR H.264/HEVC MP4, NEVER degrade it — lossless copy at any bitrate!
+    // Ultra Max (with HD Enhance OFF): keep already-crisp 1080p60+ SDR MP4 100% losslessly!
     willReencode = false;
     skipReason = `Already crisp ${meta.width}×${meta.height}${meta.fps ? ` @ ${meta.fps} fps` : ''} SDR MP4 (${formatMbps(srcBitrate)}) — copying video 100% losslessly with zero re-encoding or bitrate cap.`;
   } else if (
     settings.skipIfAlreadyOptimal &&
     isMp4 &&
     !dims.downscaled &&
+    !dims.upscaled &&
+    !willEnhance &&
     !willTonemapHdr &&
     !willBoostFps &&
     settings.fpsCap === 'source' &&
@@ -494,6 +518,7 @@ export function buildPipelinePlan(
       const needsFfmpeg =
         settings.preferFfmpeg ||
         willTonemapHdr ||
+        willEnhance ||
         needsFfmpegForFpsBoost ||
         settings.bitrateMode === 'vbv-7m' ||
         !caps.webCodecs;
@@ -639,6 +664,8 @@ export function buildPipelinePlan(
     targetWidth: dims.width,
     targetHeight: dims.height,
     willDownscale: dims.downscaled,
+    willUpscale: dims.upscaled,
+    willEnhance,
     willBoostFps,
     willTonemapHdr,
     targetVideoBitrateBps,
