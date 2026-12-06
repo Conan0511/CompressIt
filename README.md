@@ -31,6 +31,11 @@ Everything runs locally in your browser tab — zero server uploads, zero daily 
 - **720p60 MPEG-TS Remux**: Copies video with AAC audio into MPEG-TS wrapped with a `.mp4` extension.
 - **Clean MP4 (`+faststart`)**: Standard web-ready MP4 with no container tricks (ideal for Discord/WhatsApp via **Compact Share** target-MB mode).
 
+### 4. Free Cloud GPU Mode *(Google Colab T4 or Modal.com \$30/mo Free Tier)*
+- **Google Colab Free T4 GPU (Zero Credit Card)**: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Conan0511/CompressIt/blob/main/colab/CompressIt_GPU_Worker.ipynb) — opens `colab/CompressIt_GPU_Worker.ipynb`, launches `worker/server.py` with NVIDIA NVENC + native FFmpeg, and prints a free `https://...trycloudflare.com` URL to paste into **CompressIt → Cloud GPU**.
+- **Modal.com Free Starter Plan (\$30/mo Free Credits, Always-On 24/7)**: Deploy the exact same worker with `modal deploy worker/modal_app.py` and paste the permanent HTTPS URL (or set `VITE_CLOUD_WORKER_URL`).
+- Temporary files are automatically deleted immediately after download, and lossless MP4 container patching (`Silent-Tail` / `OQM Reference`) still executes instantaneously in your browser.
+
 ---
 
 ## Quick Start

@@ -200,4 +200,30 @@ describe('computeTargetVideoBitrateBps & buildPipelinePlan', () => {
     expect(already60Plan.willBoostFps).toBe(false);
     expect(already60Plan.warnings.some((w) => /Already|already/i.test(w))).toBe(true);
   });
+
+  it('routes encoding to Cloud GPU when connected, while keeping lossless passthrough local', () => {
+    const cloudHealth = {
+      ok: true,
+      url: 'https://demo.trycloudflare.com',
+      gpu: true,
+      gpuName: 'Tesla T4',
+      nvenc: true,
+      rife: false,
+      maxUploadMb: 400,
+      latencyMs: 38,
+    };
+
+    const ultra = createSettingsForPreset('tiktok-ultra-max');
+
+    // 30fps clip needs re-encoding -> routed to Cloud GPU (Tesla T4 NVENC)
+    const clip30: VideoMetadata = { ...BASE_META, fps: 30 };
+    const cloudPlan = buildPipelinePlan(clip30, ultra, GPU_CAPS, 'cloud', cloudHealth);
+    expect(cloudPlan.primaryEngine).toBe('cloud');
+    expect(cloudPlan.steps.some((s) => s.engine === 'cloud')).toBe(true);
+
+    // Already clean 1080p60 SDR MP4 -> stays local lossless passthrough (no wasted upload!)
+    const losslessPlan = buildPipelinePlan(BASE_META, ultra, GPU_CAPS, 'cloud', cloudHealth);
+    expect(losslessPlan.willReencode).toBe(false);
+    expect(losslessPlan.primaryEngine).toBe('none');
+  });
 });

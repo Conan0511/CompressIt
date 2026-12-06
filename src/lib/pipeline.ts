@@ -1,3 +1,4 @@
+import { encodeWithCloudWorker } from './cloudEngine';
 import {
   applyFpsItsscalePatch,
   applyMpegTs720p60Remux,
@@ -9,7 +10,9 @@ import { silentTail } from './patcher/silentTail';
 import { buildPipelinePlan, formatBytes, isMp4File } from './planner';
 import { probeVideoFile } from './probe';
 import type {
+  CloudWorkerHealth,
   CompressSettings,
+  ExecutionTarget,
   HardwareCapabilities,
   ProcessResult,
   ProgressUpdate,
@@ -46,15 +49,26 @@ export async function runCompressionPipeline(params: {
   meta: VideoMetadata;
   settings: CompressSettings;
   capabilities: HardwareCapabilities;
+  executionTarget?: ExecutionTarget;
+  cloudHealth?: CloudWorkerHealth | null;
   signal?: AbortSignal;
   onProgress?: (update: ProgressUpdate) => void;
 }): Promise<ProcessResult> {
-  const { file, meta, settings, capabilities, signal, onProgress } = params;
+  const {
+    file,
+    meta,
+    settings,
+    capabilities,
+    executionTarget = 'local',
+    cloudHealth = null,
+    signal,
+    onProgress,
+  } = params;
   const startedAt = performance.now();
-  const plan = buildPipelinePlan(meta, settings, capabilities);
+  const plan = buildPipelinePlan(meta, settings, capabilities, executionTarget, cloudHealth);
 
   let workingBlob: Blob = file;
-  let engineUsed: 'webcodecs' | 'ffmpeg' | 'passthrough' = 'passthrough';
+  let engineUsed: 'webcodecs' | 'ffmpeg' | 'cloud' | 'passthrough' = 'passthrough';
   let codecUsed = meta.videoCodec ?? 'original';
   let keptOriginalVideo = !plan.willReencode;
   const extraNotes: string[] = [];
@@ -64,7 +78,66 @@ export async function runCompressionPipeline(params: {
   if (plan.willReencode && plan.targetVideoBitrateBps) {
     const isMp4 = isMp4File(file.name, file.type);
 
-    if (plan.primaryEngine === 'webcodecs' && plan.resolvedCodec !== 'copy') {
+    if (plan.primaryEngine === 'cloud' && cloudHealth?.ok && cloudHealth.url) {
+      onProgress?.({
+        stage: 'encoding',
+        progress: 5,
+        message: `Connecting to Cloud GPU (${cloudHealth.gpuName})…`,
+        detail: 'Uploading video over HTTPS — temp files auto-delete right after download',
+      });
+
+      const cloudOut = await encodeWithCloudWorker({
+        workerUrl: cloudHealth.url,
+        file,
+        filename: file.name,
+        targetWidth: plan.targetWidth,
+        targetHeight: plan.targetHeight,
+        downscale: plan.willDownscale,
+        fpsCap: settings.fpsCap,
+        fpsBoost: plan.willBoostFps ? settings.fpsBoost : 'off',
+        sourceFps: meta.fps,
+        mode:
+          settings.bitrateMode === 'ultra-crf'
+            ? 'ultra-crf'
+            : settings.bitrateMode === 'vbv-7m'
+              ? 'vbv-7m'
+              : settings.bitrateMode === 'smart'
+                ? 'compat-crf'
+                : 'target-bitrate',
+        targetVideoBitrateBps: plan.targetVideoBitrateBps,
+        audioBitrateKbps: settings.audioBitrateKbps,
+        hasAudio: meta.hasAudio,
+        tonemapHdr: plan.willTonemapHdr,
+        isHdrSource: meta.isHdr,
+        colorPrimaries: meta.colorPrimaries,
+        signal,
+        onStatus: (message, detail) =>
+          onProgress?.({
+            stage: 'encoding',
+            progress: 48,
+            message,
+            detail,
+          }),
+        onProgress: (fraction) => {
+          onProgress?.({
+            stage: 'encoding',
+            progress: Math.round(5 + fraction * 72),
+            message:
+              fraction < 0.46
+                ? `Uploading to Cloud GPU… ${Math.round((fraction / 0.45) * 100)}%`
+                : fraction < 0.74
+                  ? `Rendering on Cloud (${cloudHealth.nvenc ? `${cloudHealth.gpuName} NVENC` : cloudHealth.gpuName})…`
+                  : `Downloading finished video… ${Math.round(((fraction - 0.75) / 0.25) * 100)}%`,
+          });
+        },
+      });
+
+      workingBlob = cloudOut.blob;
+      engineUsed = 'cloud';
+      codecUsed = cloudOut.codecHeader;
+      keptOriginalVideo = false;
+      extraNotes.push(`Processed remotely on ${cloudOut.engineHeader} (${cloudOut.codecHeader}); temporary worker files deleted.`);
+    } else if (plan.primaryEngine === 'webcodecs' && plan.resolvedCodec !== 'copy') {
       onProgress?.({
         stage: 'encoding',
         progress: 8,

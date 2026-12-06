@@ -1,6 +1,8 @@
 import type {
+  CloudWorkerHealth,
   CompressSettings,
   ContainerPatchMode,
+  ExecutionTarget,
   FpsBoostMode,
   HardwareCapabilities,
   OptimizationPresetId,
@@ -379,11 +381,14 @@ export function buildPipelinePlan(
   meta: VideoMetadata,
   settings: CompressSettings,
   caps: HardwareCapabilities,
+  executionTarget: ExecutionTarget = 'local',
+  cloudHealth: CloudWorkerHealth | null = null,
 ): PipelinePlan {
   const dims = computeTargetDimensions(meta.width, meta.height, settings.resolutionCap);
   const alreadyHighFps = meta.fps !== null && meta.fps >= 58;
   const willBoostFps = settings.fpsBoost !== 'off' && !alreadyHighFps;
   const effectiveReencode = settings.reencode || willBoostFps;
+  const useCloud = executionTarget === 'cloud' && Boolean(cloudHealth?.ok);
 
   const targetVideoBitrateBps = effectiveReencode
     ? computeTargetVideoBitrateBps(meta, settings, dims.width, dims.height)
@@ -405,9 +410,15 @@ export function buildPipelinePlan(
     );
   }
 
-  if (willBoostFps && settings.fpsBoost === 'optical-flow-60' && meta.duration > 20) {
+  if (willBoostFps && settings.fpsBoost === 'optical-flow-60' && meta.duration > 20 && !useCloud) {
     warnings.push(
-      `True Optical Flow runs on CPU inside FFmpeg.wasm and can take several minutes on a ${Math.round(meta.duration)}s clip. Consider "Smooth 60 FPS (Frame Blend)" for faster results.`,
+      `True Optical Flow runs on CPU inside FFmpeg.wasm and can take several minutes on a ${Math.round(meta.duration)}s clip. Switch to Cloud GPU (free Colab T4) or "Smooth 60 FPS (Frame Blend)" for faster renders.`,
+    );
+  }
+
+  if (useCloud && cloudHealth && meta.size > cloudHealth.maxUploadMb * 1024 * 1024) {
+    warnings.push(
+      `Video size (${formatBytes(meta.size)}) exceeds the Cloud Worker upload limit (${cloudHealth.maxUploadMb} MB). Switch to Local mode or trim the file.`,
     );
   }
 
@@ -469,31 +480,36 @@ export function buildPipelinePlan(
   }
 
   // Decide engine & codec
-  let primaryEngine: 'webcodecs' | 'ffmpeg' | 'none' = 'none';
+  let primaryEngine: 'webcodecs' | 'ffmpeg' | 'cloud' | 'none' = 'none';
   let resolvedCodec: 'avc' | 'hevc' | 'copy' = 'copy';
 
   if (willReencode) {
-    const needsFfmpegForFpsBoost =
-      willBoostFps &&
-      (settings.fpsBoost === 'blend-60' || settings.fpsBoost === 'optical-flow-60');
-    const needsFfmpeg =
-      settings.preferFfmpeg ||
-      willTonemapHdr ||
-      needsFfmpegForFpsBoost ||
-      settings.bitrateMode === 'vbv-7m' ||
-      !caps.webCodecs;
-
-    if (needsFfmpeg) {
-      primaryEngine = 'ffmpeg';
+    if (useCloud) {
+      primaryEngine = 'cloud';
       resolvedCodec = 'avc';
     } else {
-      primaryEngine = 'webcodecs';
-      if (settings.codec === 'hevc' && caps.hevcHardware) {
-        resolvedCodec = 'hevc';
-      } else if (settings.codec === 'auto' && caps.hevcHardware && settings.preset !== 'general-compact') {
-        resolvedCodec = 'hevc';
-      } else {
+      const needsFfmpegForFpsBoost =
+        willBoostFps &&
+        (settings.fpsBoost === 'blend-60' || settings.fpsBoost === 'optical-flow-60');
+      const needsFfmpeg =
+        settings.preferFfmpeg ||
+        willTonemapHdr ||
+        needsFfmpegForFpsBoost ||
+        settings.bitrateMode === 'vbv-7m' ||
+        !caps.webCodecs;
+
+      if (needsFfmpeg) {
+        primaryEngine = 'ffmpeg';
         resolvedCodec = 'avc';
+      } else {
+        primaryEngine = 'webcodecs';
+        if (settings.codec === 'hevc' && caps.hevcHardware) {
+          resolvedCodec = 'hevc';
+        } else if (settings.codec === 'auto' && caps.hevcHardware && settings.preset !== 'general-compact') {
+          resolvedCodec = 'hevc';
+        } else {
+          resolvedCodec = 'avc';
+        }
       }
     }
   }
@@ -537,12 +553,33 @@ export function buildPipelinePlan(
       id: 'fps-boost',
       label: `Convert ${meta.fps ? `${meta.fps} fps` : 'Source'} → 60 FPS (${boostInfo.label})`,
       detail: boostInfo.summary,
-      engine: settings.fpsBoost === 'dup-60' && primaryEngine === 'webcodecs' ? 'webcodecs' : 'ffmpeg',
+      engine:
+        primaryEngine === 'cloud'
+          ? 'cloud'
+          : settings.fpsBoost === 'dup-60' && primaryEngine === 'webcodecs'
+            ? 'webcodecs'
+            : 'ffmpeg',
     });
   }
 
   if (willReencode) {
-    if (primaryEngine === 'webcodecs') {
+    if (primaryEngine === 'cloud') {
+      const gpuLabel = cloudHealth?.nvenc
+        ? `${cloudHealth.gpuName} · NVIDIA NVENC`
+        : cloudHealth?.gpuName || 'Cloud FFmpeg';
+      const modeDesc =
+        settings.bitrateMode === 'ultra-crf'
+          ? 'Near-lossless CQ 17 / CRF 16 (no lag cap)'
+          : settings.bitrateMode === 'vbv-7m'
+            ? '7 Mbps VBV ceiling'
+            : `~${formatMbps(targetVideoBitrateBps ?? 0)}`;
+      steps.push({
+        id: 'encode',
+        label: `Cloud GPU Encode (${gpuLabel})`,
+        detail: `${modeDesc}, 8-bit yuv420p, AAC ${settings.audioBitrateKbps} kbps. Temp files auto-delete right after download.`,
+        engine: 'cloud',
+      });
+    } else if (primaryEngine === 'webcodecs') {
       steps.push({
         id: 'encode',
         label: `Hardware WebCodecs (${resolvedCodec.toUpperCase()} VBR)`,

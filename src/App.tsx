@@ -1,16 +1,20 @@
-import { Cpu, Github, Lock } from 'lucide-react';
+import { Cloud, Cpu, Github, Lock } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrandLogo } from './components/BrandLogo';
+import { CloudWorkerModal } from './components/CloudWorkerModal';
 import { ConfigWorkspace } from './components/ConfigWorkspace';
 import { DropZone } from './components/DropZone';
 import { IntroSplash } from './components/IntroSplash';
 import { ProcessingView } from './components/ProcessingView';
 import { ResultView } from './components/ResultView';
+import { checkCloudWorkerHealth, getSavedCloudWorkerUrl } from './lib/cloudEngine';
 import { runCompressionPipeline } from './lib/pipeline';
 import { buildPipelinePlan, createSettingsForPreset } from './lib/planner';
 import { detectHardwareCapabilities, probeVideoFile } from './lib/probe';
 import type {
+  CloudWorkerHealth,
   CompressSettings,
+  ExecutionTarget,
   HardwareCapabilities,
   ProcessResult,
   ProgressUpdate,
@@ -37,6 +41,11 @@ export default function App() {
     hevcHardware: false,
   });
 
+  const [cloudUrl, setCloudUrl] = useState<string>(() => getSavedCloudWorkerUrl());
+  const [cloudHealth, setCloudHealth] = useState<CloudWorkerHealth | null>(null);
+  const [executionTarget, setExecutionTarget] = useState<ExecutionTarget>('local');
+  const [cloudModalOpen, setCloudModalOpen] = useState(false);
+
   const [settings, setSettings] = useState<CompressSettings>(() =>
     createSettingsForPreset('tiktok-ultra-max'),
   );
@@ -58,6 +67,24 @@ export default function App() {
     void detectHardwareCapabilities().then(setCapabilities);
   }, []);
 
+  // Quietly verify saved Cloud Worker URL on load (if configured)
+  useEffect(() => {
+    if (!cloudUrl) return;
+    let cancelled = false;
+    void checkCloudWorkerHealth(cloudUrl).then((res) => {
+      if (cancelled) return;
+      if (res.ok) {
+        setCloudHealth(res);
+        setExecutionTarget('cloud');
+      } else {
+        setCloudHealth(null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUrl]);
+
   useEffect(() => {
     if (!file) {
       setPreviewUrl('');
@@ -70,8 +97,8 @@ export default function App() {
 
   const plan = useMemo(() => {
     if (!meta) return null;
-    return buildPipelinePlan(meta, settings, capabilities);
-  }, [meta, settings, capabilities]);
+    return buildPipelinePlan(meta, settings, capabilities, executionTarget, cloudHealth);
+  }, [meta, settings, capabilities, executionTarget, cloudHealth]);
 
   const handleSelectFile = async (selectedFile: File) => {
     setError(null);
@@ -126,6 +153,8 @@ export default function App() {
         meta,
         settings,
         capabilities,
+        executionTarget,
+        cloudHealth,
         signal: controller.signal,
         onProgress: setProgress,
       });
@@ -274,6 +303,21 @@ export default function App() {
                 : 'FFmpeg.wasm'}
             </div>
 
+            <button
+              type="button"
+              onClick={() => setCloudModalOpen(true)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[11px] font-medium transition ${
+                cloudHealth?.ok
+                  ? 'border-fuchsia-400/40 bg-fuchsia-400/15 text-fuchsia-200 shadow-[0_0_16px_-4px_rgba(232,121,249,0.5)] hover:bg-fuchsia-400/20'
+                  : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-cyan-400/40 hover:text-cyan-200'
+              }`}
+            >
+              <Cloud className="h-3.5 w-3.5" />
+              <span>
+                {cloudHealth?.ok ? `Cloud · ${cloudHealth.gpuName}` : 'Cloud GPU'}
+              </span>
+            </button>
+
             <div className="hidden items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/[0.06] px-2.5 py-1 text-[11px] font-medium text-emerald-300 sm:inline-flex">
               <Lock className="h-3 w-3" />
               Local
@@ -342,6 +386,16 @@ export default function App() {
             settings={settings}
             plan={plan}
             error={error}
+            executionTarget={executionTarget}
+            cloudHealth={cloudHealth}
+            onChangeExecutionTarget={(target) => {
+              if (target === 'cloud' && !cloudHealth?.ok) {
+                setCloudModalOpen(true);
+              } else {
+                setExecutionTarget(target);
+              }
+            }}
+            onOpenCloudModal={() => setCloudModalOpen(true)}
             onChangeSettings={setSettings}
             onChangeVideo={handleReset}
             onStart={handleStart}
@@ -352,6 +406,7 @@ export default function App() {
           <ProcessingView
             progress={progress}
             filename={file.name}
+            isCloud={executionTarget === 'cloud' && Boolean(cloudHealth?.ok) && Boolean(plan?.willReencode)}
             onCancel={handleCancel}
           />
         )}
@@ -365,6 +420,23 @@ export default function App() {
           />
         )}
       </main>
+
+      <CloudWorkerModal
+        open={cloudModalOpen}
+        initialUrl={cloudUrl}
+        health={cloudHealth}
+        onClose={() => setCloudModalOpen(false)}
+        onConnected={(url, res) => {
+          setCloudUrl(url);
+          setCloudHealth(res);
+          setExecutionTarget('cloud');
+        }}
+        onDisconnect={() => {
+          setCloudUrl('');
+          setCloudHealth(null);
+          setExecutionTarget('local');
+        }}
+      />
 
       {/* Minimal Studio Footer */}
       <footer className="border-t border-white/[0.05] py-7 text-center text-xs text-zinc-500">

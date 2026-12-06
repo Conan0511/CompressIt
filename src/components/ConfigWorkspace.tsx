@@ -3,11 +3,13 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronUp,
+  Cloud,
   Cpu,
   Crown,
   FileVideo,
   Gauge,
   Layers,
+  Monitor,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
@@ -26,8 +28,10 @@ import {
 } from '../lib/planner';
 import type {
   AudioBitrateChoice,
+  CloudWorkerHealth,
   CompressSettings,
   ContainerPatchMode,
+  ExecutionTarget,
   FpsBoostMode,
   FpsCap,
   PipelinePlan,
@@ -42,6 +46,10 @@ interface ConfigWorkspaceProps {
   settings: CompressSettings;
   plan: PipelinePlan;
   error: string | null;
+  executionTarget: ExecutionTarget;
+  cloudHealth: CloudWorkerHealth | null;
+  onChangeExecutionTarget: (target: ExecutionTarget) => void;
+  onOpenCloudModal: () => void;
   onChangeSettings: (next: CompressSettings) => void;
   onChangeVideo: () => void;
   onStart: () => void;
@@ -50,6 +58,7 @@ interface ConfigWorkspaceProps {
 const ENGINE_BADGE: Record<string, string> = {
   webcodecs: 'border-cyan-400/35 bg-cyan-400/10 text-cyan-200',
   ffmpeg: 'border-amber-400/35 bg-amber-400/10 text-amber-200',
+  cloud: 'border-violet-400/40 bg-violet-400/15 text-violet-200',
   'mp4-patch': 'border-fuchsia-400/35 bg-fuchsia-400/10 text-fuchsia-200',
   skip: 'border-emerald-400/35 bg-emerald-400/10 text-emerald-200',
 };
@@ -57,6 +66,7 @@ const ENGINE_BADGE: Record<string, string> = {
 const ENGINE_LABEL: Record<string, string> = {
   webcodecs: 'WebCodecs GPU',
   ffmpeg: 'FFmpeg.wasm',
+  cloud: 'Cloud GPU',
   'mp4-patch': 'Lossless MP4 Box',
   skip: 'Passthrough',
 };
@@ -67,6 +77,10 @@ export function ConfigWorkspace({
   settings,
   plan,
   error,
+  executionTarget,
+  cloudHealth,
+  onChangeExecutionTarget,
+  onOpenCloudModal,
   onChangeSettings,
   onChangeVideo,
   onStart,
@@ -197,7 +211,7 @@ export function ConfigWorkspace({
         </div>
       )}
 
-      {/* Mode Switcher: Clean One-Click Ultra Max vs Full Custom Studio */}
+      {/* Mode Switcher + Local / Cloud GPU Target */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-full border border-white/10 bg-white/[0.03] p-1 backdrop-blur-md">
           <button
@@ -226,11 +240,44 @@ export function ConfigWorkspace({
           </button>
         </div>
 
-        <span className="text-xs text-zinc-500">
-          {studioMode === 'ultra'
-            ? 'Zero guesswork — automatically configured for maximum TikTok clarity & 60 FPS.'
-            : 'Full manual control over presets, 60 FPS engine, bitrate, and container patches.'}
-        </span>
+        {/* Local vs Free Cloud GPU Execution Target Switcher */}
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-full border border-white/10 bg-white/[0.03] p-1 backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => onChangeExecutionTarget('local')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                executionTarget === 'local'
+                  ? 'bg-white/10 text-white ring-1 ring-white/20'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Monitor className="h-3.5 w-3.5 text-emerald-300" />
+              Local Device
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeExecutionTarget('cloud')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                executionTarget === 'cloud' && cloudHealth?.ok
+                  ? 'bg-gradient-to-r from-violet-500/25 to-fuchsia-500/25 text-white ring-1 ring-fuchsia-400/50'
+                  : 'text-zinc-400 hover:text-cyan-200'
+              }`}
+            >
+              <Cloud className="h-3.5 w-3.5 text-fuchsia-300" />
+              {cloudHealth?.ok ? `Cloud · ${cloudHealth.gpuName}` : 'Cloud GPU (Free)'}
+            </button>
+          </div>
+          {cloudHealth?.ok && (
+            <button
+              type="button"
+              onClick={onOpenCloudModal}
+              className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-zinc-400 hover:text-white"
+            >
+              Configure
+            </button>
+          )}
+        </div>
       </div>
 
       {studioMode === 'ultra' ? (
@@ -831,9 +878,11 @@ export function ConfigWorkspace({
                 </div>
                 <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[10px] font-medium text-zinc-200">
                   {plan.willReencode
-                    ? plan.primaryEngine === 'webcodecs'
-                      ? 'GPU WebCodecs'
-                      : 'FFmpeg.wasm'
+                    ? plan.primaryEngine === 'cloud'
+                      ? 'Cloud GPU'
+                      : plan.primaryEngine === 'webcodecs'
+                        ? 'GPU WebCodecs'
+                        : 'FFmpeg.wasm'
                     : 'Lossless Pass'}
                 </span>
               </div>

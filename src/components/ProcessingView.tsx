@@ -6,10 +6,16 @@ import { BrandLogo } from './BrandLogo';
 interface ProcessingViewProps {
   progress: ProgressUpdate;
   filename: string;
+  isCloud?: boolean;
   onCancel: () => void;
 }
 
-export function ProcessingView({ progress, filename, onCancel }: ProcessingViewProps) {
+export function ProcessingView({
+  progress,
+  filename,
+  isCloud = false,
+  onCancel,
+}: ProcessingViewProps) {
   const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
@@ -32,7 +38,7 @@ export function ProcessingView({ progress, filename, onCancel }: ProcessingViewP
         <div className="flex items-center justify-between gap-4">
           <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 font-mono text-[11px] font-semibold tracking-wider text-cyan-200">
             <span className="h-1.5 w-1.5 animate-ping rounded-full bg-cyan-300" />
-            PROCESSING LOCALLY
+            {isCloud ? 'PROCESSING ON CLOUD GPU' : 'PROCESSING LOCALLY'}
           </div>
           <span className="rounded-full border border-white/[0.07] bg-white/[0.03] px-3 py-1 font-mono text-xs text-zinc-300">
             {mins}:{String(secs).padStart(2, '0')}

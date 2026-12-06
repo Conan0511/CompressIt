@@ -24,6 +24,20 @@ export type FpsBoostMode = 'off' | 'dup-60' | 'blend-60' | 'optical-flow-60';
 
 export type AudioBitrateChoice = 128 | 192 | 256;
 
+export type ExecutionTarget = 'local' | 'cloud';
+
+export interface CloudWorkerHealth {
+  ok: boolean;
+  url: string;
+  gpu: boolean;
+  gpuName: string;
+  nvenc: boolean;
+  rife: boolean;
+  maxUploadMb: number;
+  latencyMs: number;
+  error?: string;
+}
+
 export interface HardwareCapabilities {
   webCodecs: boolean;
   avcHardware: boolean;
@@ -75,13 +89,13 @@ export interface PlanStep {
   id: string;
   label: string;
   detail: string;
-  engine: 'webcodecs' | 'ffmpeg' | 'mp4-patch' | 'skip';
+  engine: 'webcodecs' | 'ffmpeg' | 'cloud' | 'mp4-patch' | 'skip';
 }
 
 export interface PipelinePlan {
   willReencode: boolean;
   skipReason: string | null;
-  primaryEngine: 'webcodecs' | 'ffmpeg' | 'none';
+  primaryEngine: 'webcodecs' | 'ffmpeg' | 'cloud' | 'none';
   resolvedCodec: 'avc' | 'hevc' | 'copy';
   targetWidth: number;
   targetHeight: number;
@@ -114,7 +128,7 @@ export interface ProcessResult {
   originalMeta: VideoMetadata;
   outputMeta: VideoMetadata | null;
   elapsedMs: number;
-  engineUsed: 'webcodecs' | 'ffmpeg' | 'passthrough';
+  engineUsed: 'webcodecs' | 'ffmpeg' | 'cloud' | 'passthrough';
   codecUsed: string;
   keptOriginalVideo: boolean;
   patchApplied: string[];
