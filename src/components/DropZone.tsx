@@ -46,17 +46,25 @@ function QualityMonitorPreview() {
         onPointerDown={(e) => updateFromClientX(e.clientX)}
         className="relative mx-auto aspect-[9/14] w-full max-w-[330px] cursor-ew-resize overflow-hidden rounded-2xl border border-white/10 bg-[#05060b] select-none sm:max-w-[360px]"
       >
-        {/* RIGHT LAYER: Sharp CompressIt 1080p60 HD Clarity */}
-        <div className="absolute inset-0">
-          <SceneArtwork crisp />
-        </div>
+        {/* RIGHT LAYER: Sharp CompressIt 1080p60 HD Clarity (CC0 Public Domain Photo) */}
+        <img
+          src="/preview-hd.jpg"
+          alt="Shinjuku night street in 1080p HD clarity"
+          draggable={false}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
 
         {/* LEFT LAYER: Clipped Soft 540p 30fps Standard Upload */}
         <div
-          className="absolute inset-0"
+          className="pointer-events-none absolute inset-0"
           style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
         >
-          <SceneArtwork crisp={false} />
+          <img
+            src="/preview-low.jpg"
+            alt="Shinjuku night street after heavy compression"
+            draggable={false}
+            className="h-full w-full object-cover"
+          />
         </div>
 
         {/* Corner Labels */}
@@ -99,84 +107,6 @@ function QualityMonitorPreview() {
           <div className="text-[10px] text-zinc-500">MP4 patch</div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function SceneArtwork({ crisp }: { crisp: boolean }) {
-  return (
-    <div
-      className="relative h-full w-full overflow-hidden"
-      style={{
-        filter: crisp
-          ? 'contrast(1.08) saturate(1.16)'
-          : 'blur(2.4px) contrast(0.84) saturate(0.72) brightness(0.9)',
-      }}
-    >
-      {/* Rich Neon Night-City / Motion Graphic Studio Frame */}
-      <svg
-        viewBox="0 0 360 560"
-        preserveAspectRatio="xMidYMid slice"
-        className="h-full w-full"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={crisp ? 'sky-crisp' : 'sky-soft'} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#071326" />
-            <stop offset="48%" stopColor="#16123b" />
-            <stop offset="100%" stopColor="#260c2d" />
-          </linearGradient>
-          <radialGradient id={crisp ? 'sun-crisp' : 'sun-soft'} cx="50%" cy="42%" r="42%">
-            <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.95" />
-            <stop offset="45%" stopColor="#38bdf8" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#e879f9" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id={crisp ? 'beam-crisp' : 'beam-soft'} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#22d3ee" />
-            <stop offset="50%" stopColor="#818cf8" />
-            <stop offset="100%" stopColor="#f0abfc" />
-          </linearGradient>
-        </defs>
-
-        <rect width="360" height="560" fill={`url(#${crisp ? 'sky-crisp' : 'sky-soft'})`} />
-        <circle cx="180" cy="230" r="145" fill={`url(#${crisp ? 'sun-crisp' : 'sun-soft'})`} />
-
-        {/* Perspective Horizon Grid */}
-        <g stroke="#38bdf8" strokeOpacity="0.22" strokeWidth="1">
-          <line x1="0" y1="360" x2="360" y2="360" />
-          <line x1="0" y1="395" x2="360" y2="395" />
-          <line x1="0" y1="440" x2="360" y2="440" />
-          <line x1="0" y1="495" x2="360" y2="495" />
-          <line x1="180" y1="320" x2="-40" y2="560" />
-          <line x1="180" y1="320" x2="70" y2="560" />
-          <line x1="180" y1="320" x2="180" y2="560" />
-          <line x1="180" y1="320" x2="290" y2="560" />
-          <line x1="180" y1="320" x2="400" y2="560" />
-        </g>
-
-        {/* Crisp Geometric Architecture / Edit Subject */}
-        <g stroke={`url(#${crisp ? 'beam-crisp' : 'beam-soft'})`} fill="none">
-          <polygon points="180,104 282,230 180,356 78,230" strokeWidth="2.5" strokeOpacity="0.9" />
-          <polygon points="180,136 254,230 180,324 106,230" strokeWidth="1.5" strokeOpacity="0.65" />
-          <circle cx="180" cy="230" r="52" strokeWidth="2.2" />
-          <circle cx="180" cy="230" r="92" strokeWidth="1" strokeDasharray="6 6" strokeOpacity="0.55" />
-        </g>
-
-        {/* Center High-Contrast Detail Core */}
-        <polygon points="168,208 206,230 168,252" fill="#e0f2fe" fillOpacity="0.95" />
-
-        {/* Fine Precision Stars / Particles (tests edge clarity immediately) */}
-        <g fill="#cffafe" fillOpacity="0.85">
-          <circle cx="54" cy="118" r="1.8" />
-          <circle cx="96" cy="84" r="1.4" />
-          <circle cx="294" cy="108" r="2" />
-          <circle cx="312" cy="166" r="1.5" />
-          <circle cx="62" cy="296" r="1.6" />
-          <circle cx="298" cy="306" r="1.8" />
-          <rect x="44" y="340" width="56" height="2" rx="1" fill="#22d3ee" />
-          <rect x="258" y="340" width="58" height="2" rx="1" fill="#e879f9" />
-        </g>
-      </svg>
     </div>
   );
 }

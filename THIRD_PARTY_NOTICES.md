@@ -22,6 +22,10 @@ CompressIt incorporates or builds upon the following open-source projects:
 - Repository: https://github.com/ffmpegwasm/ffmpeg.wasm
 - License: MIT (`@ffmpeg/ffmpeg`, `@ffmpeg/util`) / LGPL-2.1 (`@ffmpeg/core`)
 
+## 5. Live Preview Sample Photograph
+- Source: Wikimedia Commons — `File:Shinjuku_-_Shinjuku258.jpg` (`public/preview-hd.jpg`, `public/preview-low.jpg`)
+- License: CC0 1.0 Universal (Public Domain Dedication — no copyright)
+
 ---
 
 ### MIT License Text (OQM & tiktok-lossless-upload)
