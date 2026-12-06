@@ -50,48 +50,33 @@
 }
 
 /* Logo opening compression choreography */
-@keyframes jaw-clamp-left {
+@keyframes spark-twinkle {
   0% {
-    transform: translateX(-3px);
+    transform: scale(0.85) rotate(0deg);
   }
-  38% {
-    transform: translateX(4.2px);
+  42% {
+    transform: scale(1.26) rotate(45deg);
   }
-  65% {
-    transform: translateX(1.6px);
+  72% {
+    transform: scale(0.96) rotate(82deg);
   }
   100% {
-    transform: translateX(0px);
-  }
-}
-
-@keyframes jaw-clamp-right {
-  0% {
-    transform: translateX(3px);
-  }
-  38% {
-    transform: translateX(-4.2px);
-  }
-  65% {
-    transform: translateX(-1.6px);
-  }
-  100% {
-    transform: translateX(0px);
+    transform: scale(1) rotate(90deg);
   }
 }
 
 @keyframes core-squish {
   0% {
-    transform: scaleX(1.12) scaleY(0.95);
+    transform: scale(1);
   }
   38% {
-    transform: scaleX(0.66) scaleY(1.14);
+    transform: scale(0.82, 1.09);
   }
-  68% {
-    transform: scaleX(1.06) scaleY(0.97);
+  70% {
+    transform: scale(1.06, 0.97);
   }
   100% {
-    transform: scaleX(1) scaleY(1);
+    transform: scale(1);
   }
 }
 
@@ -99,27 +84,25 @@
   0% {
     transform: scale(1, 1);
   }
-  36% {
-    transform: scale(0.86, 1.07);
+  38% {
+    transform: scale(0.89, 1.05);
   }
-  68% {
-    transform: scale(1.05, 0.97);
+  70% {
+    transform: scale(1.04, 0.98);
   }
   100% {
     transform: scale(1, 1);
   }
 }
 
-@keyframes app-unveil {
+@keyframes stage-fade-up {
   0% {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
-    filter: saturate(0.75);
+    transform: translate3d(0px, 8px, 0px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0px) scale(1);
-    filter: saturate(1);
+    transform: translate3d(0px, 0px, 0px);
   }
 }
 
@@ -132,39 +115,33 @@
   }
 }
 
-.logo-compressing .logo-jaw-left {
-  animation: jaw-clamp-left 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
 .logo-compressing .logo-jaw-right {
-  animation: jaw-clamp-right 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: 50px 16px;
+  animation: spark-twinkle 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .logo-compressing .logo-core {
   transform-origin: 32px 32px;
-  animation: core-squish 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: core-squish 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .intro-squeeze-shell {
-  animation: shell-squeeze 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: shell-squeeze 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Continuous gentle squeeze while processing a video */
-.logo-looping .logo-jaw-left {
-  animation: jaw-clamp-left 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-
+/* Continuous gentle pulse while processing a video */
 .logo-looping .logo-jaw-right {
-  animation: jaw-clamp-right 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  transform-origin: 50px 16px;
+  animation: spark-twinkle 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
 .logo-looping .logo-core {
   transform-origin: 32px 32px;
-  animation: core-squish 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation: core-squish 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
-.app-reveal {
-  animation: app-unveil 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.stage-enter {
+  animation: stage-fade-up 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .shimmer-bar {

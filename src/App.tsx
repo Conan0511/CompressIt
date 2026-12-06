@@ -25,7 +25,8 @@ type Stage = 'select' | 'configure' | 'processing' | 'done';
 
 export default function App() {
   const [showIntro, setShowIntro] = useState(true);
-  const [introFinished, setIntroFinished] = useState(false);
+  const [uiRevealed, setUiRevealed] = useState(false);
+  const [headerLogoVisible, setHeaderLogoVisible] = useState(false);
   const headerLogoRef = useRef<HTMLDivElement | null>(null);
 
   const [stage, setStage] = useState<Stage>('select');
@@ -58,9 +59,18 @@ export default function App() {
   const [result, setResult] = useState<ProcessResult | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  const handleFlyStart = useCallback(() => {
+    setUiRevealed(true);
+  }, []);
+
+  const handleLanded = useCallback(() => {
+    setHeaderLogoVisible(true);
+  }, []);
+
   const handleIntroComplete = useCallback(() => {
     setShowIntro(false);
-    setIntroFinished(true);
+    setUiRevealed(true);
+    setHeaderLogoVisible(true);
   }, []);
 
   useEffect(() => {
@@ -185,7 +195,12 @@ export default function App() {
     <div className="relative flex min-h-screen flex-col bg-[#06070a] text-zinc-100">
       {/* Opening Logo Compression & Fly-to-Corner Animation */}
       {showIntro && (
-        <IntroSplash targetLogoRef={headerLogoRef} onComplete={handleIntroComplete} />
+        <IntroSplash
+          targetLogoRef={headerLogoRef}
+          onFlyStart={handleFlyStart}
+          onLanded={handleLanded}
+          onComplete={handleIntroComplete}
+        />
       )}
 
       {/* Subtle Atmospheric Studio Backdrop */}
@@ -206,16 +221,20 @@ export default function App() {
           >
             <div
               ref={headerLogoRef}
-              className={`relative flex h-9 w-9 shrink-0 items-center justify-center transition-opacity duration-150 ${
-                showIntro ? 'opacity-0' : 'opacity-100'
+              className={`relative flex h-9 w-9 shrink-0 items-center justify-center ${
+                headerLogoVisible ? 'opacity-100' : 'opacity-0'
               }`}
             >
               <BrandLogo className="h-9 w-9 transition-transform duration-300 group-hover:scale-105" />
             </div>
             <span
-              className={`font-display text-base font-bold tracking-tight text-white transition-all duration-500 ${
-                introFinished ? 'translate-x-0 opacity-100' : '-translate-x-1 opacity-0'
-              }`}
+              className="font-display text-base font-bold tracking-tight text-white will-change-transform"
+              style={{
+                opacity: uiRevealed ? 1 : 0,
+                transform: uiRevealed ? 'translate3d(0px, 0px, 0px)' : 'translate3d(-8px, 0px, 0px)',
+                transition:
+                  'opacity 520ms cubic-bezier(0.16, 1, 0.3, 1) 240ms, transform 520ms cubic-bezier(0.16, 1, 0.3, 1) 240ms',
+              }}
             >
               Quality<span className="text-cyan-400">Max</span>
             </span>
@@ -280,11 +299,17 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content — Full-bleed responsive studio canvas */}
+      {/* Main Content — Full-bleed responsive studio canvas with synchronized GPU unveil */}
       <main
-        className={`mx-auto flex w-full flex-1 flex-col px-4 py-5 transition-all duration-700 sm:px-6 sm:py-6 lg:px-10 lg:py-8 ${
-          introFinished ? 'app-reveal' : 'opacity-20'
-        }`}
+        className="mx-auto flex w-full flex-1 flex-col px-4 py-5 will-change-transform sm:px-6 sm:py-6 lg:px-10 lg:py-8"
+        style={{
+          opacity: uiRevealed ? 1 : 0,
+          transform: uiRevealed
+            ? 'translate3d(0px, 0px, 0px) scale(1)'
+            : 'translate3d(0px, 14px, 0px) scale(0.992)',
+          transition:
+            'opacity 760ms cubic-bezier(0.16, 1, 0.3, 1) 80ms, transform 820ms cubic-bezier(0.16, 1, 0.3, 1) 80ms',
+        }}
       >
         {/* Mobile Compact Stepper (shown when a video is loaded) */}
         {stage !== 'select' && (
@@ -315,56 +340,58 @@ export default function App() {
             })}
           </div>
         )}
-        {stage === 'select' && (
-          <DropZone
-            onSelectFile={handleSelectFile}
-            isProbing={isProbing}
-            error={error}
-          />
-        )}
+        <div key={stage} className="stage-enter flex flex-1 flex-col">
+          {stage === 'select' && (
+            <DropZone
+              onSelectFile={handleSelectFile}
+              isProbing={isProbing}
+              error={error}
+            />
+          )}
 
-        {stage === 'configure' && meta && plan && (
-          <ConfigWorkspace
-            meta={meta}
-            previewUrl={previewUrl}
-            settings={settings}
-            plan={plan}
-            error={error}
-            executionTarget={executionTarget}
-            cloudHealth={cloudHealth}
-            onChangeExecutionTarget={(target) => {
-              if (target === 'cloud' && !cloudHealth?.ok) {
-                setCloudModalOpen(true);
-              } else {
-                setExecutionTarget(target);
+          {stage === 'configure' && meta && plan && (
+            <ConfigWorkspace
+              meta={meta}
+              previewUrl={previewUrl}
+              settings={settings}
+              plan={plan}
+              error={error}
+              executionTarget={executionTarget}
+              cloudHealth={cloudHealth}
+              onChangeExecutionTarget={(target) => {
+                if (target === 'cloud' && !cloudHealth?.ok) {
+                  setCloudModalOpen(true);
+                } else {
+                  setExecutionTarget(target);
+                }
+              }}
+              onOpenCloudModal={() => setCloudModalOpen(true)}
+              onChangeSettings={setSettings}
+              onChangeVideo={handleReset}
+              onStart={handleStart}
+            />
+          )}
+
+          {stage === 'processing' && file && (
+            <ProcessingView
+              progress={progress}
+              filename={file.name}
+              isCloud={
+                executionTarget === 'cloud' && Boolean(cloudHealth?.ok) && Boolean(plan?.willReencode)
               }
-            }}
-            onOpenCloudModal={() => setCloudModalOpen(true)}
-            onChangeSettings={setSettings}
-            onChangeVideo={handleReset}
-            onStart={handleStart}
-          />
-        )}
+              onCancel={handleCancel}
+            />
+          )}
 
-        {stage === 'processing' && file && (
-          <ProcessingView
-            progress={progress}
-            filename={file.name}
-            isCloud={
-              executionTarget === 'cloud' && Boolean(cloudHealth?.ok) && Boolean(plan?.willReencode)
-            }
-            onCancel={handleCancel}
-          />
-        )}
-
-        {stage === 'done' && result && (
-          <ResultView
-            result={result}
-            originalPreviewUrl={previewUrl}
-            onReconfigure={() => setStage('configure')}
-            onReset={handleReset}
-          />
-        )}
+          {stage === 'done' && result && (
+            <ResultView
+              result={result}
+              originalPreviewUrl={previewUrl}
+              onReconfigure={() => setStage('configure')}
+              onReset={handleReset}
+            />
+          )}
+        </div>
       </main>
 
       <CloudWorkerModal
