@@ -11,7 +11,7 @@ const MAX_POLL_ERRORS = 6;
 
 export function getTunnelHeaders(url: string): Record<string, string> {
   const headers: Record<string, string> = {};
-  if (/pinggy\.(link|io|online)/i.test(url)) {
+  if (/pinggy\./i.test(url)) {
     headers['X-Pinggy-No-Screen'] = '1';
   }
   if (/ngrok/i.test(url)) {
