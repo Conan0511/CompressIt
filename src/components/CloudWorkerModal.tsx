@@ -109,8 +109,8 @@ export function CloudWorkerModal({
               Google Colab · L4 / T4 GPU
             </div>
             <div className="mt-0.5 text-xs text-zinc-400">
-              Colab Pro L4 (NVENC HQ + RIFE AI) or Free T4 → copy{' '}
-              <span className="font-mono text-cyan-200">trycloudflare.com</span> URL
+              Colab Pro L4 (NVENC HQ + RIFE AI) or Free T4 → copy the printed{' '}
+              <span className="font-mono text-cyan-200">https://</span> URL
             </div>
           </div>
           <a
