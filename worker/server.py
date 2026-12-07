@@ -86,8 +86,9 @@ def _is_hq_nvenc_gpu(gpu_name: str) -> bool:
     return bool(_HQ_NVENC_GPU_RE.search(gpu_name or ""))
 
 
-def _probe_nvenc_args(extra_args: list[str]) -> bool:
+def _probe_nvenc_args(extra_args: list[str], log_error: bool = False) -> bool:
     try:
+        # Turing (T4) and Ada (L4) h264_nvenc require a minimum frame size of 145x145; use 256x256.
         probe = subprocess.run(
             [
                 "ffmpeg",
@@ -97,22 +98,29 @@ def _probe_nvenc_args(extra_args: list[str]) -> bool:
                 "-f",
                 "lavfi",
                 "-i",
-                "color=c=black:s=128x128:d=0.1",
+                "color=c=black:s=256x256:d=0.1",
                 "-frames:v",
                 "1",
                 "-c:v",
                 "h264_nvenc",
+                "-pix_fmt",
+                "yuv420p",
                 *extra_args,
                 "-f",
                 "null",
                 "-",
             ],
             capture_output=True,
+            text=True,
             timeout=8,
             check=False,
         )
+        if probe.returncode != 0 and log_error and probe.stderr:
+            print(f"[QualityMax] NVENC probe failed ({' '.join(extra_args) or 'default'}): {probe.stderr.strip()}", flush=True)
         return probe.returncode == 0
-    except Exception:
+    except Exception as exc:
+        if log_error:
+            print(f"[QualityMax] NVENC probe exception: {exc}", flush=True)
         return False
 
 
@@ -174,7 +182,20 @@ def _init_cuda_rife() -> bool:
         spec.loader.exec_module(mod)
 
         model = mod.Model()
-        model.load_model(str(model_dir), -1)
+        # PyTorch 2.6+ defaults torch.load(weights_only=True), which can reject older RIFE .pkl checkpoints
+        orig_torch_load = torch.load
+        try:
+            model.load_model(str(model_dir), -1)
+        except Exception:
+            def _compat_load(*args: Any, **kwargs: Any) -> Any:
+                kwargs.setdefault("weights_only", False)
+                return orig_torch_load(*args, **kwargs)
+
+            torch.load = _compat_load  # type: ignore[assignment]
+            try:
+                model.load_model(str(model_dir), -1)
+            finally:
+                torch.load = orig_torch_load  # type: ignore[assignment]
         model.eval()
         model.device()
 
@@ -190,6 +211,7 @@ def _init_cuda_rife() -> bool:
                 out = model.inference(dummy, dummy, scale=1.0)
         if out is None or tuple(out.shape[-2:]) != (64, 64):
             _RIFE_STATE["error"] = "RIFE smoke test returned unexpected tensor shape"
+            print(f"[QualityMax] RIFE disabled: {_RIFE_STATE['error']}", flush=True)
             return False
         del dummy, out
         torch.cuda.empty_cache()
@@ -199,9 +221,11 @@ def _init_cuda_rife() -> bool:
         _RIFE_STATE["supports_timestep"] = supports_timestep
         _RIFE_STATE["model_dir"] = str(model_dir)
         _RIFE_STATE["error"] = ""
+        print(f"[QualityMax] RIFE CUDA ready from {model_dir} (timestep={supports_timestep})", flush=True)
         return True
     except Exception as exc:
         _RIFE_STATE["error"] = str(exc)
+        print(f"[QualityMax] RIFE disabled: {exc}", flush=True)
         return False
 
 
@@ -235,7 +259,7 @@ def _detect_capabilities() -> dict[str, Any]:
                 check=False,
             )
             if enc.returncode == 0 and "h264_nvenc" in enc.stdout:
-                has_nvenc = _probe_nvenc_args([])
+                has_nvenc = _probe_nvenc_args([], log_error=True)
                 if has_nvenc:
                     if _is_hq_nvenc_gpu(gpu_name) and _probe_nvenc_args(
                         ["-preset", "p5", "-tune", "hq", "-multipass", "qres", "-rc-lookahead", "32"]

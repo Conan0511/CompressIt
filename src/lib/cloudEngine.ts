@@ -9,6 +9,17 @@ const DEFAULT_UPLOAD_CONCURRENCY = 3;
 const MAX_CHUNK_RETRIES = 3;
 const MAX_POLL_ERRORS = 6;
 
+export function getTunnelHeaders(url: string): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (/pinggy\.(link|io|online)/i.test(url)) {
+    headers['X-Pinggy-No-Screen'] = '1';
+  }
+  if (/ngrok/i.test(url)) {
+    headers['ngrok-skip-browser-warning'] = '1';
+  }
+  return headers;
+}
+
 export function normalizeWorkerUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
@@ -82,6 +93,7 @@ export async function checkCloudWorkerHealth(rawUrl: string): Promise<CloudWorke
         method: 'GET',
         mode: 'cors',
         cache: 'no-store',
+        headers: getTunnelHeaders(url),
         signal: controller.signal,
       });
 
@@ -214,6 +226,7 @@ async function uploadChunkWithRetry(
         method: 'PUT',
         mode: 'cors',
         headers: {
+          ...getTunnelHeaders(url),
           'Content-Type': 'application/octet-stream',
           'X-Upload-Offset': String(offset),
         },
@@ -255,6 +268,9 @@ function downloadBlobWithProgress(
     const xhr = new XMLHttpRequest();
     xhr.open('GET', url, true);
     xhr.responseType = 'blob';
+    for (const [k, v] of Object.entries(getTunnelHeaders(url))) {
+      xhr.setRequestHeader(k, v);
+    }
 
     const onAbort = () => {
       xhr.abort();
@@ -330,7 +346,7 @@ async function encodeViaChunkedAsyncJob(
   const createRes = await fetch(`${baseUrl}/api/jobs`, {
     method: 'POST',
     mode: 'cors',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...getTunnelHeaders(baseUrl), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       filename: params.filename || 'video.mp4',
       size: params.file.size,
@@ -368,6 +384,7 @@ async function encodeViaChunkedAsyncJob(
     void fetch(`${baseUrl}/api/jobs/${jobId}/cancel`, {
       method: 'POST',
       mode: 'cors',
+      headers: getTunnelHeaders(baseUrl),
       keepalive: true,
     }).catch(() => {});
   };
@@ -429,6 +446,7 @@ async function encodeViaChunkedAsyncJob(
     const startRes = await fetch(`${baseUrl}/api/jobs/${jobId}/start`, {
       method: 'POST',
       mode: 'cors',
+      headers: getTunnelHeaders(baseUrl),
       signal: params.signal,
     });
     if (!startRes.ok) {
@@ -452,6 +470,8 @@ async function encodeViaChunkedAsyncJob(
         const res = await fetch(`${baseUrl}/api/jobs/${jobId}/status`, {
           method: 'GET',
           mode: 'cors',
+          cache: 'no-store',
+          headers: getTunnelHeaders(baseUrl),
           signal: params.signal,
         });
         if (!res.ok) {
