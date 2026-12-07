@@ -9,5 +9,6 @@ coverage/
 *.tsbuildinfo
 __pycache__/
 *.pyc
+.venv/
 
 
