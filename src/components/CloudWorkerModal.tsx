@@ -106,10 +106,11 @@ export function CloudWorkerModal({
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-400/25 bg-cyan-400/[0.06] p-4">
           <div>
             <div className="font-display text-sm font-semibold text-white">
-              Google Colab · Free T4 GPU
+              Google Colab · L4 / T4 GPU
             </div>
             <div className="mt-0.5 text-xs text-zinc-400">
-              Run cell → copy <span className="font-mono text-cyan-200">trycloudflare.com</span> URL
+              Colab Pro L4 (NVENC HQ + RIFE AI) or Free T4 → copy{' '}
+              <span className="font-mono text-cyan-200">trycloudflare.com</span> URL
             </div>
           </div>
           <a
@@ -166,7 +167,12 @@ export function CloudWorkerModal({
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
                     <span>
                       {checkResult.gpuName}
-                      {checkResult.nvenc ? ' · NVENC' : ''} ·{' '}
+                      {checkResult.nvenc
+                        ? checkResult.nvencTier === 'hq' || checkResult.nvencTier === 'hq-compat'
+                          ? ' · NVENC HQ'
+                          : ' · NVENC'
+                        : ''}
+                      {checkResult.rife ? ' · RIFE AI' : ''} ·{' '}
                       <span className="font-mono">{checkResult.latencyMs}ms</span>
                     </span>
                   </div>

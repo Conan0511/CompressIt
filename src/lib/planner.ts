@@ -572,10 +572,18 @@ export function buildPipelinePlan(
 
   if (willBoostFps) {
     const boostInfo = FPS_BOOST_INFO[settings.fpsBoost];
+    const useCloudRife =
+      primaryEngine === 'cloud' &&
+      settings.fpsBoost === 'optical-flow-60' &&
+      Boolean(cloudHealth?.rife);
     steps.push({
       id: 'fps-boost',
-      label: `Convert ${meta.fps ? `${meta.fps} fps` : 'Source'} → 60 FPS (${boostInfo.label})`,
-      detail: boostInfo.summary,
+      label: useCloudRife
+        ? `Convert ${meta.fps ? `${meta.fps} fps` : 'Source'} → 60 FPS (RIFE AI GPU)`
+        : `Convert ${meta.fps ? `${meta.fps} fps` : 'Source'} → 60 FPS (${boostInfo.label})`,
+      detail: useCloudRife
+        ? 'PyTorch CUDA RIFE v4 neural frame interpolation with scene-cut protection on Cloud GPU.'
+        : boostInfo.summary,
       engine:
         primaryEngine === 'cloud'
           ? 'cloud'
@@ -588,8 +596,12 @@ export function buildPipelinePlan(
 
   if (willReencode) {
     if (primaryEngine === 'cloud') {
+      const nvencLabel =
+        cloudHealth?.nvencTier === 'hq' || cloudHealth?.nvencTier === 'hq-compat'
+          ? 'NVIDIA NVENC HQ'
+          : 'NVIDIA NVENC';
       const gpuLabel = cloudHealth?.nvenc
-        ? `${cloudHealth.gpuName} · NVIDIA NVENC`
+        ? `${cloudHealth.gpuName} · ${nvencLabel}`
         : cloudHealth?.gpuName || 'Cloud FFmpeg';
       const modeDesc =
         settings.bitrateMode === 'ultra-crf'

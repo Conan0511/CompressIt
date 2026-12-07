@@ -84,12 +84,21 @@ export async function checkCloudWorkerHealth(rawUrl: string): Promise<CloudWorke
       throw new Error('Endpoint did not return a valid CompressIt /health response.');
     }
 
+    const rawTier = data.nvencTier;
+    const nvencTier =
+      rawTier === 'hq' || rawTier === 'hq-compat' || rawTier === 'standard' || rawTier === 'none'
+        ? rawTier
+        : data.nvenc
+          ? 'standard'
+          : 'none';
+
     return {
       ok: true,
       url,
       gpu: Boolean(data.gpu),
       gpuName: data.gpuName || (data.gpu ? 'Cloud GPU' : 'Cloud CPU'),
       nvenc: Boolean(data.nvenc),
+      nvencTier,
       rife: Boolean(data.rife),
       maxUploadMb: typeof data.maxUploadMb === 'number' ? data.maxUploadMb : 400,
       latencyMs: Math.round(performance.now() - started),

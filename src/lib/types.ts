@@ -32,6 +32,7 @@ export interface CloudWorkerHealth {
   gpu: boolean;
   gpuName: string;
   nvenc: boolean;
+  nvencTier?: 'hq' | 'hq-compat' | 'standard' | 'none';
   rife: boolean;
   maxUploadMb: number;
   latencyMs: number;

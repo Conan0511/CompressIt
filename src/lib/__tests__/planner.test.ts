@@ -250,5 +250,23 @@ describe('computeTargetVideoBitrateBps & buildPipelinePlan', () => {
     );
     expect(losslessPlan.willReencode).toBe(false);
     expect(losslessPlan.primaryEngine).toBe('none');
+
+    // Colab Pro L4 with NVENC HQ + RIFE AI shows upgraded step labels for Optical Flow 60 FPS
+    const l4Health = {
+      ...cloudHealth,
+      gpuName: 'NVIDIA L4',
+      nvencTier: 'hq' as const,
+      rife: true,
+    };
+    const l4Plan = buildPipelinePlan(
+      clip30,
+      { ...ultra, fpsBoost: 'optical-flow-60' },
+      GPU_CAPS,
+      'cloud',
+      l4Health,
+    );
+    expect(l4Plan.primaryEngine).toBe('cloud');
+    expect(l4Plan.steps.some((s) => /RIFE AI GPU/.test(s.label))).toBe(true);
+    expect(l4Plan.steps.some((s) => /NVIDIA NVENC HQ/.test(s.label))).toBe(true);
   });
 });
