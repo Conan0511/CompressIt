@@ -10,10 +10,15 @@ const MAX_CHUNK_RETRIES = 3;
 const MAX_POLL_ERRORS = 6;
 
 export function normalizeWorkerUrl(raw: string): string {
-  const trimmed = raw.trim().replace(/\/+$/, '');
+  const trimmed = raw.trim();
   if (!trimmed) return '';
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
+  // If user accidentally pasted extra text around the URL, extract the URL token
+  const urlMatch = trimmed.match(/https?:\/\/[^\s"'<>]+/i);
+  let candidate = (urlMatch ? urlMatch[0] : trimmed).replace(/\/+$/, '');
+  candidate = candidate.replace(/\/health$/i, '').replace(/\/+$/, '');
+  if (!candidate) return '';
+  if (/^https?:\/\//i.test(candidate)) return candidate;
+  return `https://${candidate}`;
 }
 
 export function getSavedCloudWorkerUrl(): string {
@@ -65,66 +70,82 @@ export async function checkCloudWorkerHealth(rawUrl: string): Promise<CloudWorke
   }
 
   const started = performance.now();
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 10000);
+  const maxAttempts = 3;
+  let lastErr: unknown = null;
 
-  try {
-    const res = await fetch(`${url}/health`, {
-      method: 'GET',
-      mode: 'cors',
-      signal: controller.signal,
-    });
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
 
-    if (!res.ok) {
-      throw new Error(`Worker responded with HTTP ${res.status}`);
+    try {
+      const res = await fetch(`${url}/health`, {
+        method: 'GET',
+        mode: 'cors',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        throw new Error(`Worker responded with HTTP ${res.status}`);
+      }
+
+      const data = (await res.json()) as Partial<CloudWorkerHealth> & { status?: string };
+      if (data.status !== 'ok') {
+        throw new Error('Endpoint did not return a valid CompressIt /health response.');
+      }
+
+      const rawTier = data.nvencTier;
+      const nvencTier =
+        rawTier === 'hq' || rawTier === 'hq-compat' || rawTier === 'standard' || rawTier === 'none'
+          ? rawTier
+          : data.nvenc
+            ? 'standard'
+            : 'none';
+
+      return {
+        ok: true,
+        url,
+        gpu: Boolean(data.gpu),
+        gpuName: data.gpuName || (data.gpu ? 'Cloud GPU' : 'Cloud CPU'),
+        nvenc: Boolean(data.nvenc),
+        nvencTier,
+        rife: Boolean(data.rife),
+        maxUploadMb: typeof data.maxUploadMb === 'number' ? data.maxUploadMb : 400,
+        latencyMs: Math.round(performance.now() - started),
+      };
+    } catch (err) {
+      lastErr = err;
+      const isNetworkErr = err instanceof TypeError;
+      if (isNetworkErr && attempt < maxAttempts) {
+        await sleep(1400 * attempt);
+        continue;
+      }
+      break;
+    } finally {
+      window.clearTimeout(timeoutId);
     }
+  }
 
-    const data = (await res.json()) as Partial<CloudWorkerHealth> & { status?: string };
-    if (data.status !== 'ok') {
-      throw new Error('Endpoint did not return a valid CompressIt /health response.');
-    }
-
-    const rawTier = data.nvencTier;
-    const nvencTier =
-      rawTier === 'hq' || rawTier === 'hq-compat' || rawTier === 'standard' || rawTier === 'none'
-        ? rawTier
-        : data.nvenc
-          ? 'standard'
-          : 'none';
-
-    return {
-      ok: true,
-      url,
-      gpu: Boolean(data.gpu),
-      gpuName: data.gpuName || (data.gpu ? 'Cloud GPU' : 'Cloud CPU'),
-      nvenc: Boolean(data.nvenc),
-      nvencTier,
-      rife: Boolean(data.rife),
-      maxUploadMb: typeof data.maxUploadMb === 'number' ? data.maxUploadMb : 400,
-      latencyMs: Math.round(performance.now() - started),
-    };
-  } catch (err) {
-    const message =
-      err instanceof DOMException && err.name === 'AbortError'
-        ? 'Timed out connecting to worker (check that your Colab cell is running).'
-        : err instanceof Error
-          ? err.message
+  const message =
+    lastErr instanceof DOMException && lastErr.name === 'AbortError'
+      ? 'Timed out connecting to worker (check that your Colab cell is running).'
+      : lastErr instanceof TypeError
+        ? `Failed to fetch ${url}/health. If Colab just started, wait ~5s and try again — or open ${url}/health in a new tab to verify the tunnel is live (and not blocked by DNS/ad-blocker).`
+        : lastErr instanceof Error
+          ? lastErr.message
           : 'Could not reach Cloud Worker URL.';
 
-    return {
-      ok: false,
-      url,
-      gpu: false,
-      gpuName: 'Offline',
-      nvenc: false,
-      rife: false,
-      maxUploadMb: 400,
-      latencyMs: Math.round(performance.now() - started),
-      error: message,
-    };
-  } finally {
-    window.clearTimeout(timeoutId);
-  }
+  return {
+    ok: false,
+    url,
+    gpu: false,
+    gpuName: 'Offline',
+    nvenc: false,
+    rife: false,
+    maxUploadMb: 400,
+    latencyMs: Math.round(performance.now() - started),
+    error: message,
+  };
 }
 
 export interface CloudEncodeParams {

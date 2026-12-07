@@ -56,6 +56,17 @@ app.add_middleware(
     ],
 )
 
+
+@app.middleware("http")
+async def add_cross_origin_headers(request: Request, call_next: Any) -> Any:
+    response = await call_next(request)
+    # Required by strict COEP (credentialless/require-corp) browsers & Chrome Private Network Access
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "cross-origin")
+    response.headers.setdefault("Access-Control-Allow-Private-Network", "true")
+    if request.url.path == "/health" or request.url.path.endswith("/status"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 RIFE_LOCK = threading.Lock()
 _RIFE_STATE: dict[str, Any] = {
     "loaded": False,
